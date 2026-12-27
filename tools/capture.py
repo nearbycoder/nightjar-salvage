@@ -4,10 +4,14 @@ Use the same local server and Playwright setup as tests/browser.py.
 Only the screen recorder advances presentation frames. Simulation speeds,
 save data and the production Wasm are untouched. This is separate from the
 real-time browser tests. Allow about 4 GiB for the 1080p rushes.
+Use --details for a second pass at large desktop size to frame close-ups.
+Use --opening for a separate take of the first job with a drive cast.
 """
+import argparse
 import base64
 import csv
-import os
+import io
+from PIL import Image
 from pathlib import Path
 import sys
 import time
@@ -18,8 +22,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
 from browser import chrome, URL
 
-OUT = ROOT / '.private' / 'rushes'
 FPS = 30
+DETAILS = {
+    1: (0,185), 2: (15,146), 3: (70,201), 5:(110,236),
+    7: (0,120), 9: (0,129), 13: (21,145), 14: (0,115), 15: (0,550)
+}
 
 # Supply one animation callback for each photograph. All normal 120 Hz
 # simulation ticks run, including winch dilation, collisions and hit stops.
@@ -45,9 +52,15 @@ CAMERA = """(() => {
 
 
 class Reel:
-    def __init__(self, browser):
-        OUT.mkdir(exist_ok=True,parents=True)
-        self.context=browser.new_context(viewport={'width':1536,'height':864},device_scale_factor=1.25)
+    def __init__(self, browser, details=False, opening=False):
+        self.detail=details
+        self.out=ROOT/'.private'/('opening' if opening else 'rushes-detail' if details else 'rushes-hd')
+        self.out.mkdir(exist_ok=True,parents=True)
+        # Keep the same flight field (1484 by 728 CSS pixels, inset within
+        # the HUD) and double its resolution on a large desktop viewport.
+        self.width,self.height,self.scale=(3020,1592,1) if details else (1536,864,1.25)
+        self.context=browser.new_context(viewport={'width':self.width,'height':self.height},
+                                         device_scale_factor=self.scale)
         self.context.add_init_script(script=CAMERA)
         self.p=p=self.context.new_page()
         self.session=self.context.new_cdp_session(p)
@@ -77,7 +90,7 @@ class Reel:
         self.frame=0
         self.job=0
         self.total=0
-        self.log=open(OUT/'timecode.csv','w',encoding='utf-8',newline='')
+        self.log=open(self.out/'timecode.csv','w',encoding='utf-8',newline='')
         self.rows=csv.writer(self.log)
         self.rows.writerow(['job','frame','screen','phase','held','hot','boost','score','goal','core','recover','hp','focus'])
         self.started=time.monotonic()
@@ -101,12 +114,21 @@ class Reel:
         if self.job!=job:
             self.job=job
             self.frame=0
-            self.path=OUT/f'job-{job:02}'
+            self.path=self.out/f'job-{job:02}'
             self.path.mkdir(exist_ok=True)
             self.log.flush()
             print(f'{time.monotonic()-self.started:.1f}s  {self.total} frames  job {job}',flush=True)
-        shot=self.session.send('Page.captureScreenshot',{'format':'jpeg','quality':97,'fromSurface':True,'optimizeForSpeed':True})
-        (self.path/f'{self.frame:05}.jpg').write_bytes(base64.b64decode(shot['data']))
+        left,right=DETAILS.get(job,(0,-1))
+        if not self.detail or left<=self.frame<=right:
+            shot=self.session.send('Page.captureScreenshot',{
+                'format':'jpeg','quality':97,'fromSurface':True,'optimizeForSpeed':True,
+                'clip':{'x':0,'y':0,'width':self.width,'height':self.height,'scale':self.scale}
+            })
+            raw=base64.b64decode(shot['data'])
+            if self.frame==left:
+                with Image.open(io.BytesIO(raw)) as check:
+                    assert check.size==(self.width*self.scale,self.height*self.scale),check.size
+            (self.path/f'{self.frame:05}.jpg').write_bytes(raw)
         self.rows.writerow([job,self.frame,screen,phase,held,hot,boost,score,goal,core,recover,hp,focus])
         self.frame+=1
         self.total+=1
@@ -118,6 +140,23 @@ class Reel:
     def linger(self,seconds):
         for _ in range(round(seconds*FPS)):
             self.expose()
+
+    def prologue(self):
+        # Lift off, swing down under the ring, then burn toward the cutter.
+        keys={14:('w',1),21:('w',0),34:('Space',1),50:('s',1),
+              63:('s',0),88:('d',1),105:('d',0)}
+        released=False
+        for i in range(165):
+            if i in keys:
+                key,on=keys[i]
+                (self.down if on else self.up)(key)
+            _,_,_,held,hot,boost,_,_=self.expose()
+            if i>109 and hot and boost and held and not released:
+                self.up('Space')
+                released=True
+                print('Drive cast released after frame',i,flush=True)
+        self.log.close()
+        assert released
 
     def record(self):
         last_job,pressed,last_throw,last_route=0,0,-99,-99
@@ -215,9 +254,15 @@ class Reel:
 
 
 if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--details',action='store_true')
+    parser.add_argument('--opening',action='store_true')
+    args=parser.parse_args()
     with sync_playwright() as p:
         browser=chrome(p)
         try:
-            Reel(browser).record()
+            reel=Reel(browser,args.details or args.opening,args.opening)
+            if args.opening: reel.prologue()
+            else: reel.record()
         finally:
             browser.close()

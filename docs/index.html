@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080e13">
+  <title>Nightjar Salvage — An orbital rescue roguelite</title>
+  <meta name="description" content="Use a tow line to fling wrecks through a blockade. Salvage working parts, build a caravan and bring a sleeping city home. A free browser game by nearbycoder.">
+  <meta property="og:title" content="Nightjar Salvage">
+  <meta property="og:description" content="You get paid to break dead ships. Then one calls for help.">
+  <meta property="og:image" content="https://nearbycoder.github.io/nightjar-salvage/media/cover.webp">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/crest.svg" type="image/svg+xml">
+  <link rel="preload" as="image" href="media/cover.webp">
+  <link rel="preload" as="font" type="font/woff2" href="assets/fonts/BarlowCondensed-ExtraBold.woff2" crossorigin>
+  <link rel="stylesheet" href="brand.css">
+  <link rel="stylesheet" href="manifest.css">
+  <script type="module" src="manifest.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to game</a>
+  <header class="mast">
+    <div class="wrap mast-row">
+      <a class="union" href="#top"><img src="assets/crest.svg" width="38" height="38" alt="">Breaker Union<span class="micro">07</span></a>
+      <nav id="links" aria-label="Main">
+        <a href="#manifest">Manifest</a>
+        <a href="#log">Flight log</a>
+        <a href="#controls">Controls</a>
+        <a href="https://github.com/nearbycoder/nightjar-salvage">Source <i data-icon="arrow"></i></a>
+      </nav>
+      <a class="station mono" href="#radio" title="Tune the shortwave receiver">
+        <svg width="59" height="26" viewBox="0 0 59 26" aria-hidden="true"><path d="M0 13h9l2-4 3 9 3-8 2 3h3l3-10 4 20 4-16 3 9 2-3h5l2-5 2 10 3-8 2 3h7"/></svg>
+        <span id="topBand">9.42 MHz</span><span class="sr-only">Tune the shortwave receiver</span>
+      </a>
+      <button id="menu" type="button" aria-expanded="false" aria-controls="links" aria-label="Navigation"><span></span><span></span></button>
+    </div>
+  </header>
+  <main id="main">
+    <section class="poster" aria-labelledby="game-title">
+      <div class="cover"><img src="media/cover.webp" alt="" fetchpriority="high"></div>
+      <div class="wrap poster-inner">
+        <div class="headline">
+          <div class="eyebrow mono"><i class="hatch"></i> Orbital salvage &amp; rescue</div>
+          <h1 id="game-title"><img src="assets/nightjar.svg" width="842" height="169" alt="Nightjar Salvage"></h1>
+          <p>You get paid to break dead ships.<br>Then one calls for help.</p>
+          <div class="launchers">
+            <a href="play/" class="btn primary"><i data-icon="play"></i>Play free</a>
+            <button id="watch" type="button" class="btn quiet" aria-haspopup="dialog"><i data-icon="clip"></i>Watch trailer <span class="mono">0:42</span></button>
+          </div>
+          <div class="availability mono"><span class="pill">Browser game</span><span>Single player</span><span>Local saves</span></div>
+        </div>
+      </div>
+      <div class="wrap edge-row" aria-hidden="true">
+        <span class="cross"></span><span class="edge-rule"></span><span>07 &nbsp; / &nbsp; Orbital tug &nbsp; · &nbsp; Nightjar</span>
+      </div>
+    </section>
+
+    <section id="manifest" class="paper" aria-labelledby="manifest-title">
+      <div class="wrap paper-inner">
+        <div class="receipt">
+          <div class="form-line micro"><span><b>01</b> Yard exercise</span><i aria-hidden="true"></i><span>NJ–07</span></div>
+          <h2 id="manifest-title">Salvage manifest</h2>
+          <p class="deck">Recover four parts on the yard winch. Fit each one to your ship or send it to the caravan to build an autonomous workboat.</p>
+          <table class="cargo">
+            <caption class="sr-only">Parts recovered in the yard exercise</caption>
+            <thead class="micro"><tr><th>No.</th><th>Recovered part</th><th>Assignment</th></tr></thead>
+            <tbody>
+              <tr class="next"><td>01</td><th scope="row">Flux coil</th><td>On the line</td></tr>
+              <tr><td>02</td><th scope="row">Ceramic spine</th><td>—</td></tr>
+              <tr><td>03</td><th scope="row">Slip clutch</th><td>—</td></tr>
+              <tr><td>04</td><th scope="row">Plasma drive</th><td>—</td></tr>
+            </tbody>
+          </table>
+          <div class="takeoff"><div class="barcode" aria-hidden="true"></div><span class="micro">Practice only<br>Campaign cargo stays separate</span></div>
+        </div>
+        <div role="group" class="bench" id="bench" aria-label="Yard winch">
+          <div class="bench-head mono">
+            <span><i data-icon="winch"></i> Yard winch</span><b id="winchCount">00 / 04</b>
+            <button id="reset" aria-label="Reset yard exercise" title="Reset yard exercise"><i data-icon="retry"></i></button>
+          </div>
+          <div class="scope">
+            <canvas id="coil" width="960" height="540" aria-hidden="true"></canvas>
+            <div class="readings micro"><span id="zone">NJ–07</span><span id="meters">Idle</span></div>
+          </div>
+          <div id="console" class="desk">
+            <p id="instruction" aria-live="polite">Hold the winch. Release when the hook enters the green arc.</p>
+            <div id="winding">
+              <button class="btn primary" id="wind" type="button" aria-describedby="instruction" disabled><i data-icon="winch"></i><span>Hold to wind</span></button>
+              <label class="auto"><input id="assist" type="checkbox"><span>Auto-catch</span></label>
+            </div>
+            <div id="sorting" hidden>
+              <button type="button" id="bolt"><span class="micro">Bolt to tug</span><strong></strong><small></small></button>
+              <button type="button" id="send"><span class="micro">Send to caravan</span><strong></strong><small></small></button>
+            </div>
+            <div id="signed" hidden><a href="#radio" class="btn primary"><i data-icon="radio"></i>Tune receiver</a><button class="btn small" type="button" id="again">Start over</button></div>
+          </div>
+          <noscript>Enable JavaScript for the yard exercise.</noscript>
+        </div>
+      </div>
+    </section>
+
+    <section class="gallery" id="log" aria-labelledby="log-title">
+      <div class="wrap">
+        <div class="eyebrow micro"><span class="stamp">02</span>Flight recorder <i class="hatch"></i></div>
+        <div class="log-head"><h2 id="log-title">Flight log</h2><p>Fifteen jobs across seven sectors. Beat the blockade to unlock endless salvage contracts.</p></div>
+        <div class="album">
+          <div class="album-window">
+            <button id="enlarge" aria-label="Enlarge the current gameplay screenshot" aria-haspopup="dialog">
+              <img id="still" src="media/slip-dock.webp" loading="lazy" decoding="async" alt="The Nightjar swings a severed engine into a line of fuse cans over a gas giant." width="1600" height="900">
+              <span class="expand"><i data-icon="full"></i></span>
+            </button>
+            <div class="film-strip">
+              <button id="previous" aria-label="Previous screenshot"><i data-icon="back"></i></button>
+              <div id="shotIndex" class="micro">01 &nbsp;/&nbsp; 05</div>
+              <div id="ticks" aria-hidden="true"></div>
+              <span class="micro source-label">Gameplay capture</span>
+              <button id="next" aria-label="Next screenshot"><i data-icon="next"></i></button>
+            </div>
+          </div>
+          <div class="reel-index" role="group" aria-label="Gameplay screenshots" id="shots">
+            <button aria-pressed="true"><span class="micro">01</span>Slip Dock<i data-icon="next"></i></button>
+            <button aria-pressed="false"><span class="micro">02</span>Black Current<i data-icon="next"></i></button>
+            <button aria-pressed="false"><span class="micro">03</span>Salt Garden<i data-icon="next"></i></button>
+            <button aria-pressed="false"><span class="micro">04</span>The Blockade<i data-icon="next"></i></button>
+            <button aria-pressed="false"><span class="micro">05</span>Watchkeeper<i data-icon="next"></i></button>
+            <div id="shotStory" aria-live="polite"><strong>Hook the wreck.</strong> Let it swing. Release on green and a single cast can tear through a whole row of fuel cans.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="instruments">
+      <div class="wrap pair">
+        <section id="controls" aria-labelledby="controls-title">
+          <div class="eyebrow micro"><span class="stamp">03</span>Operator handbook<i class="hatch"></i></div>
+          <h2 id="controls-title">Controls</h2>
+          <div class="devices" role="group" aria-label="Choose a control scheme">
+            <button type="button" aria-pressed="true">Keys</button><button type="button" aria-pressed="false">Mouse</button><button type="button" aria-pressed="false">Touch</button><button type="button" aria-pressed="false">Gamepad</button>
+          </div>
+          <dl id="actions">
+            <div><dt>Thrust</dt><dd>W A S D or arrows</dd></div>
+            <div><dt>Brake</dt><dd>Shift</dd></div>
+            <div><dt>Hook and fling</dt><dd>Hold Space, release</dd></div>
+            <div><dt>Aim</dt><dd>I J K L or Q to cycle</dd></div>
+            <div><dt>Recover or plot a course</dt><dd>E</dd></div>
+            <div><dt>Bank salvage</dt><dd>F or Enter</dd></div>
+            <div><dt>Pause or go back</dt><dd>Esc or P</dd></div>
+          </dl>
+          <p class="notes" id="deviceHint">Enter selects. X drops the line. M mutes all sound. Press H for the flight guide.</p>
+          <details><summary>Flight assistance and accessibility</summary><p>Choose Harbor for slower threats, a stronger lock and automatic charging. Drift keeps time running at full speed. Settings include a two-tap winch, English captions, independent volume controls, reduced motion and a low-detail option.</p></details>
+        </section>
+        <section id="radio" aria-labelledby="radio-title">
+          <div class="eyebrow micro"><span class="stamp">04</span>Caravan receiver<i class="hatch"></i></div>
+          <h2 id="radio-title">Shortwave</h2>
+          <div class="transceiver">
+            <div class="monitor">
+              <div class="monitor-line"><output id="frequency" for="dial">9.42 <small>MHz</small></output><span class="micro" id="strength">Signal lock</span></div>
+              <canvas id="trace" width="840" height="135" aria-hidden="true"></canvas>
+              <div class="monitor-line micro"><span>SW / RX</span><span id="stationName">Fenn · Dispatch</span></div>
+            </div>
+            <div class="dial-row">
+              <button id="lower" aria-label="Tune down by 0.01 megahertz">−</button>
+              <div class="scale">
+                <input id="dial" type="range" aria-label="Frequency in megahertz" min="860" max="970" value="942" step="1">
+                <div class="mono"><span>8.60</span><span>9.15</span><span>9.70</span></div>
+              </div>
+              <button id="higher" aria-label="Tune up by 0.01 megahertz">+</button>
+            </div>
+            <div class="frequencies">
+              <button id="listen" type="button" class="btn"><i data-icon="play"></i>Listen</button>
+              <button class="preset mono" data-frequency="886">8.86</button>
+              <button class="preset mono" data-frequency="942">9.42</button>
+              <button id="life" class="preset mono" data-frequency="917" hidden>9.17</button>
+            </div>
+            <p id="transcript" aria-live="polite">“Those machines are flying escort. What are they guarding?”</p>
+          </div>
+          <p id="radioHint" class="notes">There’s a distress call on a third frequency. Finish the yard manifest to find the frequency, or follow the signal on the dial.</p>
+        </section>
+      </div>
+    </div>
+
+    <section class="last" aria-labelledby="ready-title">
+      <div class="wrap">
+        <div><div class="eyebrow mono"><i class="hatch"></i> Departure clearance</div><h2 id="ready-title">Bring them home.</h2></div>
+        <a href="play/" class="btn primary"><i data-icon="play"></i>Play Nightjar Salvage</a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap bottom">
+    <a href="#top" class="union"><img src="assets/crest.svg" alt="" width="32" height="32">Nightjar Salvage</a>
+    <div class="credits mono">By nearbycoder</div>
+    <div class="legal">
+      <a href="https://github.com/nearbycoder/nightjar-salvage"><i data-icon="source"></i>Source</a>
+      <a href="https://github.com/nearbycoder/nightjar-salvage/blob/main/LICENSE">MIT</a>
+      <a href="https://github.com/nearbycoder/nightjar-salvage/blob/main/MEDIA.md">Media &amp; credits</a>
+      <a href="https://buymeacoffee.com/nearbycoder"><i data-icon="coffee"></i>Buy me a coffee</a>
+    </div>
+  </footer>
+
+  <dialog id="cinema" aria-labelledby="cinema-title">
+    <div class="viewer">
+      <div class="viewer-head"><h2 id="cinema-title">Nightjar Salvage <span> / Trailer</span></h2><button type="button" class="iconbtn" aria-label="Close trailer" data-close><i data-icon="close"></i></button></div>
+      <video id="trailer" poster="media/cover.webp" controls playsinline preload="none" width="1280" height="720" aria-label="Nightjar Salvage trailer">
+        <source src="media/trailer-720.mp4" type="video/mp4">
+        <track label="English" kind="captions" srclang="en" src="media/trailer.vtt" default>
+        <a href="media/trailer-720.mp4">Download the trailer</a>
+      </video>
+      <details><summary>English transcript</summary>
+        <p><b>Breaker</b> &nbsp; They paid us by the ton to break dead ships. You hook a piece of wreckage, let it swing, and let it fly. Keep what works. Build yourself a crew. Then we found a voice, buried in the static.</p>
+        <p><b>Mara</b> &nbsp; Can anyone hear me?</p>
+        <p><b>Breaker</b> &nbsp; That whole war fleet was guarding a passenger ship. So we took one last job. Bring them home. Nightjar Salvage.</p>
+      </details>
+    </div>
+  </dialog>
+  <dialog id="photo" aria-labelledby="photo-title">
+    <div class="viewer">
+      <div class="viewer-head"><h2 id="photo-title">Flight log</h2><button type="button" class="iconbtn" aria-label="Close image" data-close><i data-icon="close"></i></button></div>
+      <img id="fullStill" width="1600" height="900" alt="">
+      <div class="film-strip">
+        <button id="photoPrev" aria-label="Previous screenshot"><i data-icon="back"></i></button>
+        <p id="photoCaption" aria-live="polite"></p>
+        <button id="photoNext" aria-label="Next screenshot"><i data-icon="next"></i></button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
