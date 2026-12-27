@@ -177,6 +177,33 @@ def blocked_storage(browser):
     print('PASS blocked storage')
 
 
+def native_sound(browser):
+    # Simulate a browser without AudioContext and observe the public
+    # HTMLMediaElement events. Verify it seeks to Fenn's station rather
+    # than playing the start of the shared radio MP3.
+    context=browser.new_context()
+    context.add_init_script(script="""{
+      window.AudioContext=window.webkitAudioContext=undefined
+      const Native=window.Audio
+      window.mediaStops=[]
+      window.Audio=function() {
+        const audio=new Native()
+        audio.addEventListener('pause',()=>window.mediaStops.push(audio.currentTime))
+        return audio
+      }
+    }""")
+    p=context.new_page()
+    p.goto(URL)
+    p.click('#listen')
+    p.wait_for_function("document.querySelector('#listen').getAttribute('aria-pressed')==='true'")
+    p.wait_for_function("document.querySelector('#listen').getAttribute('aria-pressed')==='false'",timeout=8000)
+    stops=p.evaluate('window.mediaStops')
+    assert stops and 20.26<stops[-1]<20.65,stops
+    assert 'unavailable' not in p.inner_text('#transcript').lower()
+    print('PASS native audio, station stopped at',round(stops[-1],2),'s')
+    context.close()
+
+
 def watch(browser,touch):
     c,p,errors = create(browser,(375,740) if touch else (1280,810),touch)
     assert not p.evaluate("document.querySelector('#trailer').currentTime")
@@ -231,6 +258,7 @@ if __name__=='__main__':
             yard(b)
             yard(b,True)
             blocked_storage(b)
+            native_sound(b)
         if args.case in ('all','watch'):
             watch(b,False)
             watch(b,True)

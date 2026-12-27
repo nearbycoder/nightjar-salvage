@@ -1,5 +1,5 @@
 """Play the opening job on each control scheme, using the production UI."""
-from browser import Cockpit, chrome, ART
+from browser import Cockpit, chrome, ART, URL
 from playwright.sync_api import sync_playwright
 from time import monotonic
 
@@ -231,6 +231,65 @@ def touchscreen(browser):
     c.close()
 
 
+def handbook_scroll(browser):
+    c=Cockpit(browser,(375,660),scripts=[Pad.script])
+    pad=Pad(c)
+    c.press('guide')
+    c.press('guide-2')
+    body=c.page.locator('.console-body')
+    y=lambda:body.evaluate('el=>el.scrollTop')
+    assert body.evaluate('el=>el.scrollHeight>el.clientHeight+50')
+    c.key('PageDown')
+    assert y()>0
+    c.key('PageUp')
+    assert y()<2
+    before=c.hud()['focus']
+    pad.axis(0,0,0,.9)
+    c.wait(480)
+    pad.axis(0,0,0,0)
+    assert y()>54 and c.hud()['focus']==before
+    pad.axis(0,0,0,-1)
+    c.wait(610)
+    pad.axis(0,0,0,0)
+    assert y()<2
+    pad.tap(1)
+    c.expect('title')
+    c.close()
+
+
+def single_finger(browser):
+    c=Cockpit(browser,(390,844),touch=True,scale=2)
+    touch=Fingers(c)
+    c.press('start')
+    c.expect('flight')
+    c.wait(260)
+    c.snap('first-touch')
+    touch.point(1,'field',-8,65)
+    assert c.hud()['held']=='yes'
+    c.wait(180)
+    c.snap('first-finger-wreck')
+    # Pass over the near cutter, drag to the far one and re-acquire the
+    # near target. A few pixels of wobble must not spoil the release.
+    touch.point(1,'field',-29,-116)
+    touch.point(1,'field',72,-219)
+    c.wait(80)
+    touch.point(1,'field',-34,-116)
+    touch.point(1,'field',-38,-113)
+    assert 'on target' in c.hud()['prompt'].lower(),c.hud()
+    c.page.wait_for_function("document.querySelector('#hud').dataset.hot==='yes'",timeout=5300)
+    touch.release(1)
+    c.wait(900)
+    c.snap('first-finger-result')
+    assert '1 LEFT' in c.hud()['goal'].upper(),c.hud()
+    touch.point(1,'winch')
+    c.wait(180)
+    assert c.hud()['held']=='yes'
+    touch.points.clear()
+    touch.send('touchCancel')
+    assert c.hud()['held']=='no'
+    c.close()
+
+
 def pointer(browser):
     c = Cockpit(browser, (1280,720))
     mouse = c.page.mouse
@@ -312,6 +371,75 @@ def access(browser):
     c.close()
 
 
+def checkpoints(browser):
+    # Deliberately damage data only in a disposable test profile. The
+    # campaign tests never edit storage or feed a checkpoint to the game.
+    key='nearbycoder.nightjar-salvage.v1'
+    c=Cockpit(browser)
+    p=c.page
+    def damage(backup):
+        p.goto(URL)
+        p.evaluate("""([key,both]) => {
+            if(both)localStorage.removeItem(key+'.previous')
+            localStorage.setItem(key,'{"save":')
+        }""",[key,backup])
+        p.goto(URL+'play/')
+        c.ready()
+    damage(True)
+    assert 'unreadable save' in p.locator('.pilot-ready').inner_text().lower()
+    c.key('Enter')
+    c.expect('flight')
+    c.key('m')
+    c.wait(280)
+    c.key('Escape')
+    c.expect('pause')
+    damage(False)
+    assert 'recovered checkpoint' in p.locator('.pilot-ready').inner_text().lower()
+    c.press('start')
+    c.expect('flight')
+    assert p.locator('#soundToggle').get_attribute('aria-label')=='Unmute audio'
+    c.key('m')
+    c.key('Escape')
+    p.reload()
+    c.ready()
+    assert 'local checkpoint' in p.locator('.pilot-ready').inner_text().lower()
+    assert 'continue' in c.button('start').inner_text().lower()
+    c.close()
+
+
+def audio_recovery(browser):
+    c=Cockpit(browser)
+    attempts={}
+    def drop_first(route):
+        name=route.request.url.split('/')[-1]
+        attempts[name]=attempts.get(name,0)+1
+        if attempts[name]==1 and name in ('score.mp3','kit.mp3','radio.mp3'):
+            route.abort()
+        else:
+            route.continue_()
+    c.page.route('**/sound/*.mp3',drop_first)
+    c.key('Enter')
+    c.expect('flight')
+    c.page.wait_for_selector('#transmission:visible')
+    assert 'Fenn' in c.page.locator('#voice').text_content()
+    c.page.wait_for_selector('#transmission:visible',state='hidden')
+    c.wait(920)
+    for name in ('score.mp3','kit.mp3'):
+        assert attempts[name]==2, attempts
+    c.key('Escape')
+    c.press('restart')
+    c.press('do-9')
+    c.expect('flight')
+    c.page.wait_for_selector('#transmission:visible')
+    for _ in range(3):
+        c.key('Escape')
+        c.expect('pause')
+        c.key('Escape')
+        c.expect('flight')
+    assert attempts=={'score.mp3':2,'kit.mp3':2,'radio.mp3':2,'harbor.mp3':1},attempts
+    c.close()
+
+
 def loss(browser):
     c = Cockpit(browser)
     c.key('Enter')
@@ -330,7 +458,7 @@ if __name__ == '__main__':
     with sync_playwright() as p:
         browser = chrome(p)
         failed = []
-        for name in sys.argv[1:] or ['gamepad', 'touchscreen', 'pointer','access','touch_matrix','loss']:
+        for name in sys.argv[1:] or ['gamepad','handbook_scroll','touchscreen','single_finger','pointer','access','checkpoints','audio_recovery','touch_matrix','loss']:
             start=monotonic()
             try:
                 globals()[name](browser)

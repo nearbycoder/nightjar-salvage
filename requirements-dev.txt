@@ -1,0 +1,7 @@
+# Optional offline QA and production tools. The web runtime has no dependencies.
+playwright>=1.51
+Pillow>=10.2
+numpy>=1.26
+scipy>=1.13
+fonttools[woff]>=4.50
+resvg-py>=0.6

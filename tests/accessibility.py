@@ -49,6 +49,37 @@ def cockpit(browser):
     assert c.hud()['held']=='no'
     c.press('pause')
     count+=scan(p,'Pause')
+    c.press('restart')
+    count+=scan(p,'Retry')
+    c.press('do-9')
+    c.expect('flight')
+    for _ in range(8):
+        if c.hud()['phase']=='2':break
+        fingers.point(1,'winch')
+        p.wait_for_function("""() => {
+          const h=document.getElementById('hud').dataset
+          return h.hot==='yes' || h.held==='no'
+        }""",timeout=5600)
+        fingers.release(1)
+        c.wait(980)
+    assert c.hud()['phase']=='2'
+    for _ in range(6):
+        if c.hud()['core']:break
+        c.press('recover')
+        c.wait(730)
+    assert c.hud()['core']
+    c.press('dock')
+    c.expect('part')
+    count+=scan(p,'Core decision')
+    c.press('do-2')
+    c.expect('dock')
+    count+=scan(p,'Berth')
+    for base in ('yard','log'):
+        c.press(base)
+        for i in range(3):
+            c.press(f'{base}-{i}')
+            count+=scan(p,f'{base} page {i+1}')
+        c.press('back')
     c.close()
     return count
 
