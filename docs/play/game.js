@@ -2,6 +2,7 @@ import {Engine,cmd,phase} from './engine.js'
 import {landscapes} from './space.js'
 import {Renderer,geometry} from './renderer.js'
 import {Pilot} from './input.js'
+import {arrival} from './arrival.js'
 import {Mixer} from './sound.js'
 import {menu,paintCards} from './menus.js'
 import {icon} from '../icons.js'
@@ -48,6 +49,7 @@ class Flight {
     } catch { this.canSave=false }
     this.settings=settingsFrom(saved?.settings)
     this.view=new Renderer($('field'),engine,art,this.settings)
+    try { this.view.pennant=localStorage.getItem('nearbycoder.nightjar-salvage.manifest.v1')==='lifeboat-9' } catch {}
     this.mix=new Mixer(this.settings,data=>this.caption(data))
     this.pilot=new Pilot(this)
     const box=this.measure()
@@ -60,8 +62,6 @@ class Flight {
     this.resize()
     this.bind()
     this.paint()
-    this.view.render(0)
-    this.elapsed=0
     this.accumulator=0
     this.last=performance.now()
     this.lastSave=0
@@ -77,6 +77,7 @@ class Flight {
     document.body.classList.toggle('reduced',this.settings.reduce)
     this.view.size(this.measure(),devicePixelRatio||1)
     this.view.render(0)
+    this.showDawn()
   }
   save() {
     if(!this.canSave)return
@@ -87,6 +88,10 @@ class Flight {
       this.canSave=false
       this.hint('Storage blocked. Keep this tab open to retain progress.')
     }
+  }
+  hideHint() {
+    clearTimeout(this.timeout)
+    $('hint').hidden=true
   }
   hint(msg) {
     text('hint',msg)
@@ -161,6 +166,7 @@ class Flight {
   }
   stop(screen) {
     this.playing=false
+    this.hideHint()
     this.pilot.cancel()
     this.mix.inFlight=false
     this.mix.fly(0,false)
@@ -172,6 +178,7 @@ class Flight {
     this.paint()
     if(screen==='part' && this.g.w.profile.job===1 && !this.heard.has('send'))this.mix.say('send')
     if(screen==='ending') {
+      this.dawnClock=0
       this.mix.say('morning',true)
       this.mix.say('awake',true)
       this.mix.say('sunrise',true)
@@ -181,7 +188,9 @@ class Flight {
     const w=this.g.w
     if(screens[w.phase]) { this.stop(screens[w.phase]); return }
     this.hasSave=true
+    this.hideHint()
     this.screen=''
+    this.arrivalLayer=null
     document.body.dataset.screen='flight'
     this.scene=[]
     this.playing=true
@@ -211,7 +220,7 @@ class Flight {
     $('hud').hidden=true
     layer.hidden=false
     layer.innerHTML=menu(this)
-    paintCards()
+    paintCards(this.g.w.profile,this.view.pennant)
     const focus=keep && layer.querySelector('[data-act="'+keep+'"]') || layer.querySelector('[data-default]') || layer.querySelector('button')
     if(focus) {
       focus.focus({preventScroll:true})
@@ -219,6 +228,24 @@ class Flight {
     }
     if(keep && layer.querySelector('.console-body'))layer.querySelector('.console-body').scrollTop=pos
     document.body.dataset.screen=this.screen
+    if(this.screen==='ending') {
+      this.arrivalLayer=$('arrival')
+      this.arrivalFrame=0
+      this.showDawn()
+    } else this.arrivalLayer=null
+  }
+  showDawn() {
+    const cv=this.arrivalLayer
+    if(!cv)return
+    const width=cv.clientWidth,height=cv.clientHeight,k=Math.min(this.view.dpr,1.6)
+    if(!width||!height)return
+    if(cv.width!==Math.round(width*k)||cv.height!==Math.round(height*k)) {
+      cv.width=Math.round(width*k)
+      cv.height=Math.round(height*k)
+    }
+    const c=cv.getContext('2d',{alpha:false})
+    c.setTransform(k,0,0,k,0,0)
+    arrival(c,width,height,this.view,this.dawnClock||0,width>=1000&&height>=560)
   }
   open(name) {
     this.scene.push(this.screen)
@@ -332,7 +359,7 @@ class Flight {
     text('hpNum',w.tug.hp+'/'+w.maxHull)
     text('score',scoreText(w.profile.routeScore+w.score))
     const index=w.profile.contract?'C'+pad(w.profile.contract):pad(w.profile.job)
-    const name=w.profile.contract?modifiers[w.modifier]:currentName(w)
+    const name=w.profile.contract?(w.redline?'Redline':modifiers[w.modifier]):currentName(w)
     text('taskName',index+' / '+name+(w.waves>1?' · '+w.wave+'/'+w.waves:''))
     text('task',order(w))
     put('alloy','alloy',w.profile.alloy+w.salvage)
@@ -349,13 +376,15 @@ class Flight {
     const button=$('winch')
     button.classList.toggle('charged',!!w.hot&&w.held>=0)
     button.classList.toggle('gripped',w.held>=0)
-    text('winchWord',w.held>=0?(w.hot?'Hot':'Fling'):w.cooldown>0?'Reel':'Winch')
+    text('winchWord',w.held>=0?(w.boost?'Drive':w.hot?'Hot':'Fling'):w.cooldown>0?'Reel':'Winch')
     const el=$('hud')
-    el.dataset.job=w.profile.job
-    el.dataset.phase=w.phase
-    el.dataset.held=w.held>=0?'yes':'no'
-    el.dataset.hot=w.hot?'yes':'no'
-    el.dataset.contract=w.profile.contract
+    const set=(key,value)=>{if(el.dataset[key]!==String(value))el.dataset[key]=value}
+    set('job',w.profile.job)
+    set('phase',w.phase)
+    set('held',w.held>=0?'yes':'no')
+    set('hot',w.hot?'yes':'no')
+    set('boost',w.boost?'yes':'no')
+    set('contract',w.profile.contract)
   }
   step(now) {
     const dt=Math.max(0,Math.min(.080,(now-this.last)*.001))
@@ -376,6 +405,12 @@ class Flight {
       this.mix.fly(w.thrust,w.held>=0)
       if(screens[w.phase]) this.stop(screens[w.phase])
       else if(now-this.lastSave>2100){this.save();this.lastSave=now}
+    } else if(this.screen==='ending' && !document.hidden && !this.settings.reduce) {
+      this.dawnClock=(this.dawnClock||0)+dt
+      if(now-this.arrivalFrame>32) {
+        this.showDawn()
+        this.arrivalFrame=now
+      }
     }
     requestAnimationFrame(this.step)
   }

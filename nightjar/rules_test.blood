@@ -119,3 +119,111 @@ test "a hull loss discards unbanked cargo and retries from the same sector" {
     assert w.layout == 4.0 && w.profile.alloy == 4.0 && w.magnet > 100.0
     assert w.salvage == 0.0 && w.tug.hp == w.maxHull
 }
+
+test "a hot opening chain always ejects one and only one core" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    w.enemies[1].p = w.enemies[0].p.add(v(38.0, 0.0))
+    hit(mut w, 0, 2.0, v(870.0, 0.0))
+    assert w.kills == 2.0
+    let cores: u64 = 0
+    for i in 0..22 {
+        if w.drops[i].kind == 1.0 { cores = cores + 1 }
+    }
+    assert cores == 1
+}
+
+test "the last rescued pilot cannot displace a boat in a full formation" {
+    let w = World {}
+    depart(mut w, Profile { stage: 2.0, job: 4.0, skiffs: 3.0, medics: 3.0, screens: 3.0, lances: 3.0, saved: 3.0 })
+    assert w.towCount == 12.0 && w.fleet[11].kind == 4.0
+    let before = w.fleet[11].p
+    drop(mut w, 3.0, v(856.0, 80.0), V {}, 103.0)
+    loot(mut w, 0, true)
+    assert w.pilots == 1.0 && w.towCount == 12.0
+    assert w.fleet[11].p.dist(before) < 0.001
+}
+
+test "a drive cast uses forward speed, strips three plates and pays salvage on a kill" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    action(mut w, 1, 0, 0.0, 0.0)
+    w.wrecks[0].heat = 2.0
+    w.tug.v = v(0.0, 210.0)
+    sight(mut w, 1, v(1020.0, w.wrecks[0].p.y))
+    assert w.hot == 1.0 && w.boost == 0.0
+    w.tug.v = v(220.0, 0.0)
+    action(mut w, 2, 1, 1020.0, w.wrecks[0].p.y)
+    assert w.wrecks[0].heat == 3.0
+    w.enemies[0].hp = 3.0
+    w.enemies[0].kind = 6.0
+    w.wrecks[0].p = w.enemies[0].p
+    scrap(mut w, 0.004)
+    assert w.kills == 1.0 && w.salvage == 1.0
+    assert w.wrecks[0].heat == 2.0
+}
+
+test "a redline contract requires a drive cast, offers a standard retry and doubles payout" {
+    let w = World { phase: 6.0, profile: Profile { stage: 7.0, job: 15.0, clears: 1.0 } }
+    assert choose(mut w, 7) == 1
+    assert w.redline == 1.0 && w.profile.contract == 1.0
+    assert choose(mut w, 9) == 1 && w.redline == 1.0
+    assert choose(mut w, 8) == 1 && w.redline == 0.0 && w.profile.contract == 1.0
+    assert choose(mut w, 7) == 0
+    redline(mut w)
+    let found = false
+    for i in 0..18 {
+        if w.fixtures[i].kind != 5.0 { continue }
+        found = true
+        let pos = w.fixtures[i].p
+        let thrown = Body { kind: 1.0, mode: 2.0, p: pos, heat: 2.0 }
+        collideFixture(mut w, mut thrown)
+        assert w.fixtures[i].kind == 5.0
+        thrown = Body { kind: 1.0, mode: 2.0, p: pos, heat: 3.0 }
+        collideFixture(mut w, mut thrown)
+        assert w.fixtures[i].kind == 0.0
+    }
+    assert found
+    w.salvage = 9.0
+    dock(mut w)
+    assert w.profile.alloy == 22.0
+    assert choose(mut w, 3) == 1
+    assert w.profile.contract == 2.0 && w.redline == 0.0
+}
+
+test "the winch changes direction when a swing clips the edge" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    w.tug.p = v(184.0, 35.0)
+    w.wrecks[0].p = v(298.0, 19.3)
+    w.wrecks[0].v = v(0.0, -310.0)
+    action(mut w, 1, 1, 298.0, 19.3)
+    assert w.held == 0.0 && w.winding < 0.0
+    tow(mut w, 1.0 / 120.0)
+    assert w.winding > 0.0 && w.wrecks[0].v.y > 0.0
+    assert w.held == 0.0
+}
+
+test "the manifest widens after a miss, accepts four choices and resets in isolation" {
+    let b = Bench {}
+    exercise(mut b, 1, 0.0, 0)
+    exercise(mut b, 2, 0.0, 0)
+    for i in 0..10 { exercise(mut b, 0, 0.07, 0) }
+    assert b.phase == 0.0 && b.misses == 1.0 && b.tolerance > 0.5
+    for job in 0..4 {
+        exercise(mut b, 1, 0.0, 0)
+        for i in 0..500 {
+            exercise(mut b, if b.ready == 1.0 { 2 } else { 0 }, 1.0 / 60.0, 0)
+            if b.phase == 3.0 { break }
+        }
+        assert b.phase == 3.0
+        exercise(mut b, if job % 2 == 0 { 3 } else { 4 }, 0.0, 0)
+    }
+    assert b.phase == 4.0 && b.count == 4.0
+    assert b.fixtures == 5.0 && b.fleet == 10.0
+    exercise(mut b, 5, 0.0, 0)
+    assert b.fleet == 0.0 && b.fixtures == 0.0
+    exercise(mut b, 1, 0.0, 1)
+    for i in 0..200 { exercise(mut b, 0, 0.02, 1) }
+    assert b.phase == 3.0
+}

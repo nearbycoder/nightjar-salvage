@@ -23,12 +23,17 @@ priv fn loot(mut w: World, i: u64, viaDrone: bool) {
     } else if item.kind == 3.0 {
         w.pilots = w.pilots + 1.0
         w.score = w.score + 1000.0
-        escort(mut w, 5.0)
-        if w.towCount > 0.0 { w.fleet[w.towCount.to_u64() - 1].p = item.p }
+        if w.towCount < 12.0 {
+            escort(mut w, 5.0)
+            w.fleet[w.towCount.to_u64() - 1].p = item.p
+        }
     } else if item.kind == 4.0 {
         w.tug.hp = (w.tug.hp + 1.0).min(w.maxHull)
     } else { return }
-    if viaDrone { w.autoLoot = w.autoLoot + 1.0 }
+    if viaDrone {
+        w.autoLoot = w.autoLoot + 1.0
+        emit(mut w, 26.0, item.p, w.tug.p, item.kind)
+    }
     if w.auto == 2.0 && w.course.dist(item.p) < 62.0 { w.auto = 0.0 }
     emit(mut w, 7.0, item.p, item.v, item.kind)
     w.drops[i] = Body {}
@@ -38,7 +43,7 @@ priv fn moveDrops(mut w: World, dt: f64) {
     for i in 0..22 {
         let b = w.drops[i]
         if b.kind == 0.0 { continue }
-        if b.kind == 3.0 && w.profile.job == 3.0 && w.seals > 0.0 { continue }
+        if b.kind == 3.0 && w.profile.job == 3.0 && w.profile.contract == 0.0 && w.seals > 0.0 { continue }
         b.time = b.time - dt
         b.a = b.a + b.spin * dt
         let offset = w.tug.p.sub(b.p)
@@ -72,9 +77,9 @@ priv fn route(mut w: World, pos: V, nearest: bool) {
     for i in 0..22 {
         let b = w.drops[i]
         if b.kind == 0.0 { continue }
-        if b.kind == 3.0 && w.profile.job == 3.0 && w.seals > 0.0 { continue }
-        let priority = if b.kind == 1.0 { 0.0 } else if b.kind == 3.0 { 1600.0 }
-            else if b.kind == 4.0 { 5200.0 } else { 6800.0 }
+        if b.kind == 3.0 && w.profile.job == 3.0 && w.profile.contract == 0.0 && w.seals > 0.0 { continue }
+        let priority = if b.kind == 1.0 { 0.0 } else if b.kind == 3.0 { 2400.0 }
+            else if b.kind == 4.0 { 5200.0 } else { 7600.0 }
         let value = if nearest { priority + b.p.dist(w.tug.p) } else { pos.dist(b.p) }
         if value < best {
             best = value
@@ -86,7 +91,7 @@ priv fn route(mut w: World, pos: V, nearest: bool) {
         if w.barge.kind > 0.0 && w.barge.mode == 0.0 {
             dest = w.barge.p
             mode = 3.0
-        } else if w.gate < w.gateCount {
+        } else if w.gate < w.gateCount && (w.layout != 6.0 || w.profile.contract > 0.0 || w.gate < w.wave) {
             dest = w.gates[w.gate.to_u64()].p
             if w.barge.mode == 1.0 { dest = dest.add(dest.sub(w.barge.p).unit().mul(40.0)) }
             mode = 3.0

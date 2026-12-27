@@ -123,6 +123,35 @@ priv fn assignment(mut w: World) {
     }
 }
 
+// Optional contracts pay double for breaking a speed governor. Place it on
+// a clear approach that avoids the other objectives and gravity wells.
+priv fn redline(mut w: World) {
+    w.redline = 1.0
+    let best = -1.0
+    let chosen = v(0.78, 0.62)
+    for i in 0..15 {
+        let xy = v(0.42 + (i % 3).to_f64() * 0.21, 0.15 + (i / 3).to_f64() * 0.175)
+        let pos = point(w, xy.x, xy.y)
+        let room = pos.dist(w.tug.p).min(380.0)
+        for j in 0..18 {
+            let b = w.fixtures[j]
+            if b.kind > 0.0 { room = room.min(b.p.dist(pos)) }
+        }
+        for j in 0..3 {
+            let b = w.wells[j]
+            if b.kind > 0.0 { room = room.min(b.p.dist(pos) - 50.0) }
+        }
+        for j in 0..w.gateCount.to_u64() {
+            room = room.min(w.gates[j].p.dist(pos) - 28.0)
+        }
+        if room > best {
+            chosen = xy
+            best = room
+        }
+    }
+    fixture(mut w, 5.0, chosen.x, chosen.y, 0.0)
+}
+
 // The tow bridle is independent of the offensive winch. It can pull but not
 // push. The loaded ferry has mass and catches up when the tug brakes.
 priv fn haul(mut w: World, dt: f64) {
@@ -229,6 +258,12 @@ priv fn collideFixture(mut w: World, mut b: Body) {
     for j in 0..18 {
         let device = w.fixtures[j]
         if device.kind == 0.0 || b.p.dist(device.p) > b.r + device.r + 3.0 { continue }
+        if device.kind == 5.0 && (b.mode != 2.0 || b.heat < 3.0) {
+            if device.flash <= 0.0 { emit(mut w, 23.0, device.p, b.v, 1.0) }
+            w.fixtures[j].flash = 0.75
+            if b.mode == 2.0 { b = Body { time: 0.74 } }
+            return
+        }
         if device.kind == 3.0 && b.heat < 2.0 && (b.mode == 2.0 || w.hot < 1.0) {
             if device.flash <= 0.0 { emit(mut w, 23.0, device.p, b.v, 0.0) }
             w.fixtures[j].flash = 0.6

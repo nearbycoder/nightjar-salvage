@@ -78,7 +78,7 @@ export class Renderer {
     const t=settings.reduce?0:this.t
     const w=engine.w
     fx.step(dt,w,settings)
-    const font=clamp(11.4/scale,10.8,18)
+    const font=clamp((box.narrow?10.5:11.4)/scale,10.8,26)
     this.labels.length=0
     const mark=(mx,my,txt,col)=>{
       const half=font*(txt.length*.309+.53)
@@ -161,7 +161,7 @@ export class Renderer {
       const {x,y}=b.p
       if(b.mode) {
         const trail=fx.trails[i]
-        const col=b.heat===2 || (b.mode===1 && w.hot)? green : b.mode===1?'#9dce60':amber
+        const col=b.heat>=2 || (b.mode===1 && w.hot)? green : b.mode===1?'#9dce60':amber
         c.save()
         c.globalCompositeOperation='lighter'
         for(let j=1;j<trail.length;j++) {
@@ -170,7 +170,7 @@ export class Renderer {
           line(c,...trail[j-1],...trail[j],col,k*(b.mode===1?5:12))
         }
         c.globalAlpha=1
-        light(c,x,y,b.heat===2?49:35,col,.44)
+        light(c,x,y,b.heat>=2?49:35,col,.44)
         c.restore()
       }
       if(b.mode===0) {
@@ -199,7 +199,7 @@ export class Renderer {
       }
       if(w.profile.job===1 && !w.profile.contract && !w.throws && i===0 && w.held<0 && !w.profile.clears) {
         brackets(c,x,y,28,amber,1.7)
-        mark(x,y+44,'WRECK',amber)
+        mark(x,y+(this.box.portrait?-47:45),'WRECK',amber)
       }
     }
   }
@@ -222,8 +222,12 @@ export class Renderer {
     }
     const speed=Math.hypot(b.v.x,b.v.y)
     const len=12+w.thrust*27+Math.min(11,speed*.034)
-    for(const s of [-1,1]) plume(c,-27,s*9,len,cyan,t,s)
-    drawTug(c,w.profile.hull,w.held>=0 ? -.41+Math.sin(t*6)*.16 : .45+Math.sin(t*2.5)*.18,Math.sin(t*3)*.03)
+    for(const s of [-1,1]) {
+      plume(c,-27,s*9,len,cyan,t,s)
+      if(w.profile.hull===2)plume(c,-30,s*22,len*.68,amber,t,s*2)
+    }
+    if(w.profile.motor)plume(c,-33,0,len*(.6+w.profile.motor*.18),cyan,t,0)
+    drawTug(c,w.profile.hull,w.held>=0 ? -.41+Math.sin(t*6)*.16 : .45+Math.sin(t*2.5)*.18,Math.sin(t*3)*.03,w.profile,this.pennant)
     if(w.held>=0) light(c,23,0,15,green,.52)
     if(w.tug.flash>0) light(c,0,0,42,'#ffa376',w.tug.flash*3)
     c.restore()
@@ -232,7 +236,6 @@ export class Renderer {
     const r=selected?42:38
     if(selected || w.cooldown>0) arc(c,x,y,r,-PI*.3,PI*(-.3+gap*1.6),w.cooldown>0?amber:cyan,1.64)
     if(w.held>=0) {
-      const sweep=(w.profile.hull===3 ? 1.1 : 1.8)
       const heat=clamp((w.lean+.2)/1.2,0,1)
       arc(c,x,y,42,PI*.28,PI*.72,'#000b11',5)
       arc(c,x,y,42,PI*.28,PI*(.28+.44*heat),w.hot?green:'#ffe099',3)
@@ -277,7 +280,11 @@ export class Renderer {
     const r=rock.p
     if(w.hot) {
       circle(c,r.x,r.y,34+2*Math.sin(t*11),'',green,2)
-      mark(r.x,r.y-44,'RELEASE',green)
+      if(w.boost) {
+        const a=heading(w.aim)
+        for(let i=0;i<3;i++) arc(c,r.x,r.y,38+i*5,a-.47,a+.47,cyan,2.4)
+      }
+      mark(r.x,r.y-46,w.boost?'DRIVE':'RELEASE',green)
     } else if(!w.throws && !w.profile.clears && w.profile.job===1) mark(r.x,r.y-44,'SWING',frost)
   }
 }

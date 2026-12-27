@@ -23,7 +23,7 @@ priv fn accompany(mut w: World, dt: f64) {
                 let item = w.drops[j]
                 if item.kind == 0.0 { continue }
                 if b.kind == 2.0 && item.kind != 3.0 { continue }
-                if item.kind == 3.0 && w.profile.job == 3.0 && w.seals > 0.0 { continue }
+                if item.kind == 3.0 && w.profile.job == 3.0 && w.profile.contract == 0.0 && w.seals > 0.0 { continue }
                 if b.kind == 1.0 && item.kind == 3.0 { continue }
                 let dist = item.p.dist(b.p) + if item.kind == 1.0 { 0.0 } else { 1450.0 }
                 if dist < best { chosen = j
@@ -112,6 +112,7 @@ priv fn dock(mut w: World) {
     }
     w.salvage = w.salvage + 2.0 + (p.skiffs + p.medics + p.screens + p.lances).min(3.0)
     w.salvage = w.salvage + (w.kills * p.refinery / 6.0).to_u64().to_f64()
+    if w.redline > 0.0 { w.salvage = w.salvage * 2.0 }
     if w.barge.mode == 2.0 { w.pilots = w.pilots + 1.0 }
     if p.contract == 0.0 { p.frontier = p.frontier.max((p.job + 1.0).min(15.0)) }
     p.alloy = p.alloy + w.salvage
@@ -198,7 +199,22 @@ priv fn objectives(mut w: World, dt: f64) {
 @export("nj_choose")
 pub fn choose(mut w: World, code: i32) -> i32 {
     let p = w.profile
-    if w.phase == 3.0 && (code == 1 || code == 2) {
+    let keepRed = w.redline > 0.0 && (code == 4 || code == 9)
+    if code == 7 && (w.phase == 6.0 || (w.phase == 4.0 && p.contract > 0.0)) {
+        if w.phase == 6.0 {
+            p.contract = 0.0
+            p.routeScore = 0.0
+            p.routeTime = 0.0
+            p.routeSaved = 0.0
+            p.runs = p.runs + 1.0
+        }
+        p.contract = p.contract + 1.0
+        depart(mut w, p)
+        redline(mut w)
+    } else if code == 8 && w.redline > 0.0 && (w.phase == 1.0 || w.phase == 5.0) {
+        p.runs = p.runs + 1.0
+        depart(mut w, p)
+    } else if w.phase == 3.0 && (code == 1 || code == 2) {
         allocate(mut p, w.part, code == 2)
         w.profile = p
         w.phase = 4.0
@@ -252,5 +268,6 @@ pub fn choose(mut w: World, code: i32) -> i32 {
         p.runs = p.runs + 1.0
         depart(mut w, p)
     } else { return 0 }
+    if keepRed { redline(mut w) }
     1
 }

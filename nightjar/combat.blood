@@ -37,15 +37,22 @@ priv fn hit(mut w: World, index: u64, damage: f64, velocity: V) {
     w.streakTime = 4.5
     w.combo = w.combo.max(w.streak)
     w.streakBest = w.streakBest.max(w.streak)
+    if damage >= 3.0 {
+        w.salvage = w.salvage + 1.0
+        w.score = w.score + 400.0
+        emit(mut w, 27.0, b.p, velocity, 1.0)
+    }
     if damage >= 2.0 { w.hotHits = w.hotHits + 1.0 }
     w.score = w.score + (200.0 + b.kind * 50.0 + 125.0 * (damage - 1.0)) * (1.0 + (w.streak - 1.0) * 0.25)
     emit(mut w, 4.0, b.p, velocity, b.kind)
-    if damage >= 2.0 { shock(mut w, b.p) }
+    // Resolve the drop before shock. A secondary kill also calls hit and
+    // increments the count, but the first wreck always has a working core.
     if w.layout != 7.0 && (w.kills == 1.0 || (w.module < 0.0 && w.left == 0.0)) {
         let ejection = w.tug.p.sub(b.p).unit().mul(47.0)
         drop(mut w, 1.0, b.p, ejection, if w.layout == 1.0 { 32.0 } else { 21.0 })
         w.module = 0.0
     }
+    if damage >= 2.0 { shock(mut w, b.p) }
     let angle = random(mut w) * std.f64.TAU
     drop(mut w, 2.0, b.p.add(dir(angle).mul(15.0)), dir(angle).mul(75.0), 13.0)
     if b.kind >= 3.0 { drop(mut w, 2.0, b.p, dir(angle + 2.45).mul(116.0), 13.0) }
@@ -297,8 +304,8 @@ priv fn scrap(mut w: World, dt: f64) {
                     b.flash = 0.36
                     b.v = b.v.mul(-0.46)
                     w.winding = -w.winding
-                } else if b.heat == 2.0 {
-                    b.heat = 1.0
+                } else if b.heat >= 2.0 {
+                    b.heat = b.heat - 1.0
                     b.flash = 0.07
                     b.v = b.v.mul(0.86)
                 } else { b = Body { time: 0.92 } }

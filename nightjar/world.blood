@@ -146,7 +146,7 @@ pub struct World {
     manual: f64 = 0.0
     seals: f64 = 0.0
     fuseHits: f64 = 0.0
-    linked: f64 = 0.0
+    boost: f64 = 0.0
     chainHits: f64 = 0.0
     chainClock: f64 = 0.0
     bestChain: f64 = 0.0
@@ -157,6 +157,7 @@ pub struct World {
     printed: f64 = 0.0
     grounded: f64 = 0.0
     streakBest: f64 = 0.0
+    redline: f64 = 0.0
 }
 
 priv fn v(x: f64, y: f64) -> V { V { x, y } }
@@ -211,4 +212,21 @@ priv fn emit(mut w: World, kind: f64, pos: V, speed: V, amount: f64) {
     w.sequence = w.sequence + 1.0
     let index = w.sequence.to_u64() % 32
     w.events[index] = Event { id: w.sequence, kind, p: pos, v: speed, amount }
+}
+
+// A separate, small state for the union winch exercise on the manifest.
+// It never reads from, awards resources to or resets a campaign.
+@repr(C) @derive(Copy)
+pub struct Bench {
+    phase: f64 = 0.0
+    count: f64 = 0.0
+    aim: f64 = -2.22
+    target: f64 = -0.53
+    tolerance: f64 = 0.47
+    angular: f64 = 0.0
+    elapsed: f64 = 0.0
+    ready: f64 = 0.0
+    misses: f64 = 0.0
+    fixtures: f64 = 0.0
+    fleet: f64 = 0.0
 }

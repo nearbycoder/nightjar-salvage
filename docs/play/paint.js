@@ -147,17 +147,28 @@ function tug(c,hull) {
   shape(c,[-21,-16,-6,-21,15,-15,24,-8,24,8,15,15,-6,21,-21,16,-25,6,-25,-6],charcoal,black,2)
   mirrored(c,() => {
     if(hull===1) {
-      shape(c,[-12,9,-35,17,-37,22,-16,20,2,12],orange)
-      line(c,-31,18,-18,15,ivory[0],.8)
+      shape(c,[-12,9,-34,19,-40,31,-21,28,9,11],orange,black,1.24)
+      line(c,-33,20,-23,17,'#ffe099',1)
+      line(c,-36,27,-29,24,ivory[0],1.35)
+      panel(c,-31,21,6,4,iron,black)
+      striped(c,-31,21,6,4,black)
+      line(c,-39,31,-34,21,sky,1.3)
     }
     if(hull===2) {
-      shape(c,[-27,10,-23,22,-7,24,2,18,6,9],ivory)
+      shape(c,[-32,9,-32,23,-25,29,-11,31,-5,26,2,18,6,9],ivory,black,1.4)
+      pod(c,-23,22,'#ffbb73')
+      panel(c,-23,18,12,10,steel,black)
+      grille(c,-21,20,8,4)
+      line(c,-25,28,-9,29,'#ef8c46',2)
       panel(c,-21,16,9,5,orange,black)
       striped(c,-21,16,9,5)
     }
     if(hull===3) {
-      shape(c,[-24,5,-30,21,-23,24,-9,21,9,10],blue)
-      line(c,-23,20,-15,17,lime,1.4)
+      shape(c,[-25,4,-34,14,-26,32,-16,34,9,10],blue,black,1.2)
+      shape(c,[-27,16,-26,21,-22,30,-18,30,-9,18],charcoal)
+      line(c,-23,20,-20,29,lime,1.6)
+      line(c,-27,31,-17,34,'#98ffff',1.35)
+      rotor(c,-16,22,5.1,sky)
     }
     pod(c,-21,9)
     shape(c,[-23,4,-19,3,0,3,13,7,19,11,15,14,-5,18,-17,16,-24,11],trim)
@@ -367,7 +378,15 @@ function ark(c) {
 }
 
 function fixture(c,kind) {
-  if(kind===1) {
+  if(kind===5) {
+    radial(c,8,()=> {
+      shape(c,[14,-6,22,-8,28,-4,28,4,22,8,14,6],steel,black,1.5)
+      panel(c,23,-3,3,6,orange,black)
+    })
+    circle(c,0,0,22,'#0a171b',sky,2)
+    circle(c,0,0,18,'#161c24','#497c88',1.3)
+    for(const x of [-9,0,9]) shape(c,[x-4,-8,x-1,-8,x+5,0,x-1,8,x-4,8,x,0],lime,'')
+  } else if(kind===1) {
     shape(c,[-12,-6,-7,-13,8,-11,13,-5,12,7,6,12,-7,12,-12,6],ochre,black,1.5)
     panel(c,-10,-9,20,18,['#fff498','#ffcc2b','#a65915'],black,1.1)
     striped(c,-9,-8,18,5)
@@ -395,7 +414,7 @@ function fixture(c,kind) {
 
 const catalog = new Map()
 function sprite(key,size,paint,quality=4) {
-  const cv=surface(size*quality), c=cv.getContext('2d')
+  const cv=surface(size*quality), c=cv.getContext('2d',{willReadFrequently:true})
   c.scale(quality,quality)
   c.translate(size/2,size/2)
   c.lineJoin='round'
@@ -433,7 +452,7 @@ export function paintShips() {
     sprite('boat'+i,58,c=>lifter(c,i))
   }
   for(let i=1;i<=3;i++) sprite('wreck'+i,54,c=>wreck(c,i))
-  for(let i=1;i<=4;i++) sprite('fixture'+i,64,c=>fixture(c,i))
+  for(let i=1;i<=5;i++) sprite('fixture'+i,64,c=>fixture(c,i))
   sprite('ark',244,ark,3)
 }
 export function stamp(c, key, x, y, angle=0, scale=1, sy=scale) {
@@ -445,7 +464,44 @@ export function stamp(c, key, x, y, angle=0, scale=1, sy=scale) {
   c.drawImage(art,-size/2,-size/2,size,size)
   c.restore()
 }
-export function drawTug(c, frame, open=0, roll=0) {
+// The fittings use the same attachment points across printed frames.
+// Each fitted rank adds a cell, plate, or winding to the visible hardware.
+function fittings(c,p) {
+  if(p.motor) {
+    pod(c,-26,0,'#91faff')
+    panel(c,-24,-4,8,8,orange,black)
+    grille(c,-23,-2,5,p.motor,2)
+  }
+  mirrored(c,()=>{
+    if(p.magnet) {
+      shape(c,[21,7,31,7,35,11,31,14,19,12],steel,black,1)
+      line(c,32,8,34,11,lime,2)
+      for(let j=0;j<p.magnet;j++) line(c,29-3*j,8,29-3*j,12,lime,1.3)
+    }
+    for(let i=0;i<p.shell;i++) {
+      c.save()
+      c.translate(-14+8*i,15.8)
+      shape(c,[-5,-4,3,-4,6,-2,4,3,-4,3,-6,1],ivory,black,.9)
+      line(c,-3,2,3,2,'#ff771a',1.1)
+      circle(c,-2,-1,1,iron)
+      c.restore()
+    }
+    if(p.clutch) {
+      shape(c,[11,6,18,5,20,9,11,11],charcoal,black,1)
+      for(let j=0;j<p.clutch;j++) line(c,13+2*j,6,14+2*j,10,lime,1.1)
+    }
+  })
+}
+export function drawTug(c, frame, open=0, roll=0, gear=null, pennant=false) {
   for(const side of [-1,1]) stamp(c,'arm'+frame,-8,side*15,side*(.03+.16*open)+roll,1,side)
   stamp(c,'tug'+frame,0,0,0,1)
+  if(gear)fittings(c,gear)
+  if(pennant) {
+    panel(c,-20,-12,5,24,'#165c62',black,.55)
+    line(c,-16,-11,-16,11,'#7ffcff',1)
+    line(c,-19,0,-19,-8,'#78feff',.9)
+    circle(c,-17.5,2.5,1.6,'#fbffbe')
+    line(c,-24,-24,-33,-29,'#ff8541',1.25)
+    shape(c,[-22,-24,-32,-26,-29,-30],sky,black,.34)
+  }
 }

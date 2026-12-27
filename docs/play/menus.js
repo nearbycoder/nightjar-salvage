@@ -1,5 +1,5 @@
 import {icon} from '../icons.js'
-import {jobs,sectors,frames,parts,research,assistModes,modifiers,pad,timeText,scoreText,currentName} from './story.js'
+import {jobs,sectors,frames,parts,research,assistModes,modifiers,pad,timeText,scoreText,currentName,order} from './story.js'
 import {radio} from './cues.js'
 import {drawTug,stamp,paintShips,light,arc,PI,TAU} from './paint.js'
 
@@ -10,10 +10,14 @@ const tabs=(titles,idx,base)=>'<div class="tabs">'+titles.map((title,i)=>'<butto
 const tag=(s,col='')=>'<div class="micro eyebrow '+col+'"><i class="hatch"></i>'+s+'</div>'
 const stat=(s,v)=>'<div><div class="micro">'+s+'</div><strong>'+v+'</strong></div>'
 const band=(w)=>'<div class="ledger mono"><span>'+icon('alloy')+w.profile.alloy+' alloy</span><span>'+icon('crew')+w.profile.saved+' rescued</span><span>'+icon('patch')+w.profile.patches.toString(2).replaceAll('0','').length+'/15</span></div>'
-const clockText=w=>w.profile.contract?'Contract '+pad(w.profile.contract):'Job '+pad(w.profile.job)+' / 15'
+const clockText=w=>w.profile.contract?(w.redline?'Redline ':'Contract ')+pad(w.profile.contract):'Job '+pad(w.profile.job)+' / 15'
+const redlineBrief='Redline pays double alloy. To break the governor, fly toward it and release a hot cast when the sight reads DRIVE.'
+const redlineButton=()=>button('do-7','Redline · 2× alloy','target','quiet wide')
+const downgrade=w=>w.redline&&w.phase!==2?button('do-8','Retry standard','back','quiet'):''
 const image=(key,size='')=>'<canvas class="portrait '+size+'" data-art="'+key+'" width="420" height="250" aria-hidden="true"></canvas>'
 function frame(title,subtitle,content,foot='',back=true,cls='') {
-  return '<section class="overlay '+cls+'"><div class="console"><header><div>'+tag(subtitle)+'<h1>'+title+'</h1></div>'+(back?close():'')+'</header><div class="console-body">'+content+'</div>'+(foot?'<footer>'+foot+'</footer>':'')+'</div></section>'
+  const show=cls==='epilogue'?'<canvas id="arrival" aria-hidden="true"></canvas>':''
+  return '<section class="overlay '+cls+'">'+show+'<div class="console"><header><div>'+tag(subtitle)+'<h1>'+title+'</h1></div>'+(back?close():'')+'</header><div class="console-body">'+content+'</div>'+(foot?'<footer>'+foot+'</footer>':'')+'</div></section>'
 }
 function support() {
   return '<div class="home-foot"><a href="../">Salvage manifest '+icon('arrow')+'</a>'+coffee+'</div>'
@@ -33,9 +37,9 @@ function title(g) {
 function pause(g) {
   const w=g.g.w
   const summary='<div class="pause-ship">'+image('tug'+w.profile.hull)+'<div class="micro acid">'+frames[w.profile.hull][0]+'  /  '+Math.max(0,w.tug.hp)+' hull</div></div>'
-  const note=w.profile.contract ? modifiers[w.modifier] : jobs[w.profile.job][2]
+  const note=w.profile.contract ? modifiers[w.modifier]+'. '+order(w)+'. '+(w.redline?redlineBrief:'Clear the patrols and recover cargo before the salvage window closes.') : jobs[w.profile.job][2]
   const left='<div class="brief">'+summary+'<h2>'+currentName(w)+'</h2><p>'+note+'</p>'+band(w)+'</div>'
-  const right='<div class="options">'+button('resume','Resume flight','play','primary',true)+button('guide','Flight guide','guide')+button('settings','Settings','gear')+button('restart','Retry job','retry')+button('title','Save & leave','back','quiet')+'</div>'
+  const right='<div class="options">'+button('resume','Resume flight','play','primary',true)+button('guide','Flight guide','guide')+button('settings','Settings','gear')+button('restart','Retry job','retry')+downgrade(w)+button('title','Save & leave','back','quiet')+'</div>'
   return frame('On hold',clockText(w),'<div class="split">'+left+right+'</div>',coffee,true,'paused')
 }
 
@@ -65,7 +69,9 @@ const guides=[
     ['01','Hook','Hold anywhere to snag nearby wreckage. Start on a loose piece to pick it yourself. Tap an empty point to steer.'],
     ['02','Swing','Thrust across the line. Your cargo carries momentum, shields bolts and can smash a machine on contact. A held load grounds pressure waves.'],
     ['03','Cast','Aim at red machines. The dotted path predicts gravity and recoil. When it turns green, release for a piercing hit and a shockwave.'],
-    ['04','Recover','Approach green cores, alloy and blue lifeboats. Recover plots a course to the highest-priority pickup. Dock early when the lane is clear.']
+    ['04','Recover','Approach green cores, alloy and blue lifeboats. Recover plots a course to the highest-priority pickup. Dock early when the lane is clear.'],
+    ['05','Drive cast','Fly toward the target as the line swings forward. Release on DRIVE to deal triple damage and earn one extra alloy on a kill.'],
+    ['06','Redline',redlineBrief]
   ],
   [
     ['fixture1','Fuse and clamp','Hit a yellow can to chain explosions into orange clamps. Keep your distance.'],
@@ -73,7 +79,9 @@ const guides=[
     ['fixture4','Spindle','Cut the red hub. Dotted beams are warnings. Solid beams hurt.'],
     ['boat6','Tow ferry','Approach to attach a second line. Pull the ferry itself through each gate.'],
     ['foe6','Shellback','White front armor halves ordinary hits. Flank it or use a hot cast.'],
-    ['foe2','Ram','Thrust across its line once it commits. A wreck on the winch can intercept it.']
+    ['foe2','Ram','Thrust across its line once it commits. A wreck on the winch can intercept it.'],
+    ['fixture5','Governor','A drive cast cracks this cyan lock. If you need more room, thrust away and approach again.'],
+    ['boat1','Salvage skiff','A skiff leaves formation to retrieve a core or other salvage. Fit a rescue tender to bring pilots home.']
   ]
 ]
 function guide(g) {
@@ -102,7 +110,8 @@ function part(g) {
       '<strong>'+(max?'Recycle for 6 alloy':title)+'</strong><small>'+(max?'Already at rank III. Return the core to the yard.':txt)+'</small>'+
       '<div class="choice-foot mono"><span>'+(max?'Max rank':'Permanent · '+(p[k]+1)+'/3')+'</span>'+icon('next')+'</div></button>'
   }
-  return frame('Route the '+name,'Core recovered / '+currentName(w),'<p class="logline">'+jobs[w.profile.job][5]+'</p><div class="choices">'+card(1,a,local,desc,'tug'+p.hull)+card(2,b,fleet,other,'boat'+w.part)+'</div>',band(w),false,'core-selection')
+  const note=p.contract?(w.redline?'The governor is down. The union has doubled your alloy payout.':'The convoy clears another lane. A working core comes aboard.') : jobs[p.job][5]
+  return frame('Route the '+name,'Core recovered / '+currentName(w),'<p class="logline">'+note+'</p><div class="choices">'+card(1,a,local,desc,'tug'+p.hull)+card(2,b,fleet,other,'boat'+w.part)+'</div>',band(w),false,'core-selection')
 }
 
 function dock(g) {
@@ -110,14 +119,15 @@ function dock(g) {
   const next=Math.min(p.job+1,15)
   const number=p.contract?'Endless / '+pad(p.contract+1):'Job '+pad(next)+' / 15'
   const title=p.contract?'Contract '+pad(p.contract+1):jobs[next][1]
-  const description=p.contract?modifiers[(p.contract%4)+1]+'. The next patrol will defend a new approach. Follow the active signals and bring back as much alloy as you can.':jobs[next][2]
+  const description=p.contract?modifiers[(p.contract%4)+1]+'. '+redlineBrief:jobs[next][2]
   const left='<div class="receipt">'+tag(currentName(w)+' / Clear','acid')+'<div class="stats">'+stat('Alloy','+'+w.salvage)+stat('Pilots','+'+w.pilots)+stat('Flight',timeText(w.time))+'</div>'+
     '<div class="patch-note '+(w.patch?'earned':'')+'">'+icon('patch')+'<span>'+(w.patch?'Mastery achieved':p.contract?'Avoid hull damage':jobs[p.job][3])+'</span></div>'+
     '<div class="hangar">'+image('tug'+p.hull)+'<div><b>'+frames[p.hull][0]+'</b><div class="micro">'+(w.printed?frames[w.printed-10][0]+' printed':w.autoLoot+' automated recoveries')+'</div></div></div></div>'
+  const missed=!p.contract&&w.module!==1?'<p class="missed">'+jobs[p.job][5]+'</p>':''
   const right='<div class="briefing">'+tag(number,'cold')+'<h2>'+title+'</h2><p>'+description+'</p>'+
     '<div class="bonus">'+icon('patch')+' '+(p.contract?'Finish unscathed.':jobs[next][3])+'</div>'+
-    button('do-3','Launch next job','play','primary wide',true)+'</div>'
-  return frame(p.contract?'Contract paid':sectors[jobs[next][0]],'Safe berth / '+scoreText(p.routeScore)+' pts','<div class="split dock">'+left+right+'</div>',
+    button('do-3',p.contract?'Standard contract':'Launch next job','play','primary wide',true)+(p.contract?redlineButton():'')+'</div>'
+  return frame(p.contract?'Contract paid':sectors[jobs[next][0]],'Safe berth / '+scoreText(p.routeScore)+' pts',missed+'<div class="split dock">'+left+right+'</div>',
     '<div class="toolrow">'+button('yard','Shipyard','yard','small')+button('log','Log','guide','small')+button('settings','Settings','gear','small quiet')+button('title','Title','back','small quiet')+'</div>'+band(w),false,'berth')
 }
 
@@ -155,22 +165,27 @@ function journal(g) {
   }).join('')
   const lines=Object.entries(radio).filter(([id])=>g.heard.has(id)).map(([id,[,,speaker,text]])=>'<button class="record" data-act="say-'+id+'">'+icon('play')+'<span><strong class="mono">'+speaker+'</strong>'+text+'</span></button>').join('')
   const second=p.contract?button('do-6','Story','retry','small'):p.clears&&w.phase===4?button('do-5','Contracts','play','small'):''
-  return frame('Flight log','Caravan archive / '+p.saved+' rescued',tabs(['Route','Radio'],tab,'log-')+
-    (tab?'<div class="radio-list">'+(lines||'<p>Radio calls will be stored here.</p>')+'</div>':'<div class="log-list">'+entries+'</div>'),
+  const record='<div class="career"><div class="stats">'+stat('Pilots',p.saved)+stat('Ships broken',p.destroyed)+stat('Workboats',p.skiffs+p.medics+p.screens+p.lances)+'</div>'+
+    '<div class="stats">'+stat('Best score',scoreText(p.best))+stat('Longest streak',p.chain)+stat('Contracts',p.record)+'</div>'+
+    '<div class="stats">'+stat('All clears',p.clears)+stat('Workshop jobs',p.workshop)+stat('Starts & retries',p.runs)+'</div>'+
+    '<p class="smallprint">Figures stay on this device. The longest contract run counts consecutive jobs after an all-clear. Your fleet and engineering carry across voyages.</p></div>'
+  return frame('Flight log','Caravan archive / '+p.saved+' rescued',tabs(['Route','Radio','Record'],tab,'log-')+
+    (tab===2?record:tab?'<div class="radio-list">'+(lines||'<p>Radio calls will be stored here.</p>')+'</div>':'<div class="log-list">'+entries+'</div>'),
     '<div class="toolrow">'+button('back','Back','back','primary',true)+second+'</div>'+band(w))
 }
 
 function lost(g) {
   const w=g.g.w
-  return frame('Tug lost','Rescue line / '+currentName(w),'<div class="split"><div class="brief">'+image('tug'+w.profile.hull)+'<h2>The crew made it.</h2><p>Unbanked cargo drifted away. Your frames, fleet and upgrades are safe. Retry here, or use Harbor assist for more time to aim.</p></div><div class="options">'+button('do-4','Retry job','retry','primary',true)+button('yard','Shipyard','yard')+button('settings','Settings','gear')+button('title','Title','back')+'</div></div>',band(w),false)
+  return frame('Tug lost','Rescue line / '+currentName(w),'<div class="split"><div class="brief">'+image('tug'+w.profile.hull)+'<h2>The crew made it.</h2><p>Unbanked cargo drifted away. Your frames, fleet and upgrades are safe. Retry here, or use Harbor assist for more time to aim.</p></div><div class="options">'+button('do-4','Retry job','retry','primary',true)+downgrade(w)+button('yard','Shipyard','yard')+button('settings','Settings','gear')+button('title','Title','back')+'</div></div>',band(w),false)
 }
 
 function ending(g) {
   const w=g.g.w,p=w.profile
-  return frame('All clear','Watchkeeper / Command offline','<div class="final-copy"><p class="story">One window lights up. Then a row. Then forty decks of them.</p>'+
+  return frame('All clear','Watchkeeper / Command offline','<div class="final-copy"><p class="story">One window lights up. Then a row. Then forty decks.</p>'+
     '<p>The evacuation is over. The guns fold into the hull. Mara carries a boy to the window and points at the smallest ship in the fleet.</p>'+
     '<p class="signoff">“That’s the one.”</p></div><div class="stats">'+stat('Pilots',p.routeSaved)+stat('Flight',timeText(p.routeTime))+stat('Score',scoreText(p.routeScore))+'</div>'+
-    '<div class="section-name micro acid">Endless contracts unlocked</div><div class="end-actions">'+button('do-5','Take a contract','play','primary',true)+button('do-6','New voyage','retry')+'</div>',
+    '<div class="section-name micro acid">Endless contracts unlocked</div><p class="smallprint red-info">'+redlineBrief+'</p>'+
+    '<div class="end-actions">'+button('do-5','Take a contract','play','primary',true)+redlineButton()+button('do-6','New voyage','retry')+'</div>',
     '<div class="toolrow">'+button('yard','Shipyard','yard','small')+button('log','Replay jobs','guide','small')+button('title','Title','back','small quiet')+'</div>'+band(w),false,'epilogue')
 }
 
@@ -180,7 +195,7 @@ export function menu(g) {
   return ({title,pause,guide,settings,part,dock,yard,log:journal,lost,ending})[name](g)
 }
 
-export function paintCards() {
+export function paintCards(profile,pennant) {
   paintShips()
   for(const cv of document.querySelectorAll('[data-art]')) {
     const key=cv.dataset.art
@@ -192,7 +207,7 @@ export function paintCards() {
     c.rotate(-.39)
     if(key.startsWith('tug')) {
       c.scale(3.5,3.5)
-      drawTug(c,+key.at(-1),.34)
+      drawTug(c,+key.at(-1),.34,0,profile,pennant)
     } else {
       const s=key.startsWith('boat')?6.3:key.startsWith('fixture')?4.2:3.2
       stamp(c,key,0,0,0,s)

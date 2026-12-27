@@ -9,9 +9,11 @@ export function random(seed) {
 
 async function image(name) {
   const img = new Image()
-  img.src = new URL('../assets/'+name+'.webp',import.meta.url)
-  await img.decode()
-  return img
+  return new Promise((resolve,reject)=>{
+    img.onload=()=>resolve(img)
+    img.onerror=()=>reject(new Error('Could not load '+name))
+    img.src = new URL('../assets/'+name+'.webp',import.meta.url)
+  })
 }
 export async function landscapes() {
   const [stars,giant,moon,ring]=await Promise.all(['darkwater','ember','gannet','wharf'].map(image))

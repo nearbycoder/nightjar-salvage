@@ -196,7 +196,11 @@ priv fn caravan(mut w: World) {
         if n < p.medics { escort(mut w, 2.0) }
         if n < p.screens { escort(mut w, 3.0) }
         if n < p.lances { escort(mut w, 4.0) }
-        if n < p.saved { escort(mut w, 5.0) }
+    }
+    // Working boats take precedence. When the formation is full, rescued
+    // pilots crew the existing hulls instead of replacing a module.
+    for i in 0..3 {
+        if i.to_f64() < p.saved { escort(mut w, 5.0) }
     }
 }
 

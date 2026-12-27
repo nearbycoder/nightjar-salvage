@@ -1,9 +1,9 @@
-import {layout, words} from './layout.js'
+import {layout, words, benchWords} from './layout.js'
 
 export const phase = {flight: 1, salvage: 2, pick: 3, dock: 4, lost: 5, clear: 6}
 export const cmd = {hook: 1, throw: 2, steer: 3, cycle: 4, recover: 5, cancel: 6, dock: 7, free: 8}
 
-function readOnlyView(memory) {
+function readOnlyView(memory, type = 'World', length = words) {
   let offset = 0
   function read(name) {
     const obj = {}
@@ -17,8 +17,8 @@ function readOnlyView(memory) {
     }
     return obj
   }
-  const world = read('World')
-  if (offset !== words) throw new Error('Inconsistent simulation layout')
+  const world = read(type)
+  if (offset !== length) throw new Error('Inconsistent simulation layout')
   return world
 }
 
@@ -30,13 +30,34 @@ function checksum(bytes) {
   return value >>> 0
 }
 
-export class Engine {
-  static async load() {
-    const response = await fetch(new URL('./game.wasm', import.meta.url))
-    if (!response.ok) throw new Error('Flight computer unavailable (' + response.status + ')')
-    const {instance} = await WebAssembly.instantiate(await response.arrayBuffer())
-    return new Engine(instance.exports)
+async function moduleExports() {
+  const response = await fetch(new URL('./game.wasm', import.meta.url))
+  if (!response.ok) throw new Error('Flight computer unavailable (' + response.status + ')')
+  const {instance} = await WebAssembly.instantiate(await response.arrayBuffer())
+  return instance.exports
+}
+
+export class Bench {
+  static async load() { return new Bench(await moduleExports()) }
+
+  constructor(exports) {
+    this.e = exports
+    exports.__wasm_call_ctors?.()
+    this.ptr = exports.blood_alloc(benchWords * 8, 16) >>> 0
+    if (!this.ptr) throw new Error('Winch unavailable')
+    this.tick(5)
+    this.state = readOnlyView(this, 'Bench', benchWords)
   }
+  tick(code = 0, elapsed = 0, assist = false) {
+    this.e.nj_bench(this.ptr, code, elapsed, assist ? 1 : 0)
+    const buffer = this.e.memory.buffer
+    if (this.data?.buffer !== buffer) this.data = new Float64Array(buffer, this.ptr, benchWords)
+  }
+  close() { this.e.blood_free(this.ptr, benchWords * 8) }
+}
+
+export class Engine {
+  static async load() { return new Engine(await moduleExports()) }
 
   constructor(exports) {
     this.e = exports
@@ -72,11 +93,14 @@ export class Engine {
     return {version: 1, state, check}
   }
   restore(save) {
-    if (save?.version !== 1 || !Array.isArray(save.state) || save.state.length !== words ||
-        save.state.some(n => !Number.isFinite(n))) return false
+    if (save?.version !== 1 || !Array.isArray(save.state)) return false
+    // The first release candidate predates the appended Redline flag.
+    const prior = words === 2559 && save.state.length === 2558
+    if ((!prior && save.state.length !== words) || save.state.some(n => !Number.isFinite(n))) return false
     const values = new Float64Array(save.state)
     if (save.check !== checksum(new Uint8Array(values.buffer))) return false
     const prev = this.data.slice()
+    if (prior) this.data.fill(0)
     this.data.set(values)
     const w = this.w
     const within = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi

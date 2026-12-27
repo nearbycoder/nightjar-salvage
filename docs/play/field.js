@@ -181,7 +181,7 @@ export function paintField(c,w,t,detail,font,mark) {
       }
       c.restore()
     }
-    const col=b.kind===3?green:b.kind===4?fire:amber
+    const col=b.kind===3?green:b.kind===4?fire:b.kind===5?cyan:amber
     if(b.kind!==1) circle(c,x,y,29+Math.sin(t*3+i)*1.4,'',col+'8c',1.3)
     if(b.kind===1 && b.heat>0) light(c,x,y,43,'#ff7002',.85)
     stamp(c,'fixture'+b.kind,x,y,b.kind===4?b.a:0)
@@ -190,6 +190,11 @@ export function paintField(c,w,t,detail,font,mark) {
       if(!w.left || b.flash>0) mark(x,y+38,'HOT CAST',green)
     }
     if(b.kind===2 && w.profile.job<=3) mark(x,y+33,'CLAMP',amber)
+    if(b.kind===5) {
+      const glow=w.boost&&w.locked===i+14
+      circle(c,x,y,36,'',glow?green:'#67e7ff9a',glow?3:1)
+      mark(x,y+51,glow?'DRIVE!':'GOVERNOR',glow?green:cyan)
+    }
   }
   for(const b of w.enemies) danger(c,b,t)
   if(w.auto>0) {
@@ -238,7 +243,7 @@ export function paintBoats(c,w,t,mark) {
   for(const b of w.drops) {
     if(!b.kind) continue
     const {x,y}=b.p
-    const locked=b.kind===3 && w.profile.job===3 && w.seals>0
+    const locked=b.kind===3 && w.profile.job===3 && !w.profile.contract && w.seals>0
     if (b.kind===2) {
       light(c,x,y,16,amber,.35)
       shape(c,[x-7,y,x-2,y-6,x+6,y-4,x+5,y+4,x-2,y+6],['#fff9df','#eea84f','#a34b11'])

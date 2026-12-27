@@ -122,7 +122,7 @@ export class Mixer {
   }
   event(k,a) {
     if(k===1) this.fx('hook',.76)
-    if(k===2) this.fx('fling',.9,a===2?1.08:.89)
+    if(k===2) this.fx('fling',.9,a===3?1.22:a===2?1.08:.89)
     if(k===3) this.fx('hit',.9,1.14)
     if(k===4 || k===15 || k===22) this.fx('burst',k===22?.53:.94,.84+Math.random()*.26,.095)
     if(k===5) this.fx('fire',a===2?.22:.32,a===2?1.6:1,.12)
@@ -135,6 +135,7 @@ export class Mixer {
     if(k===18 || k===23) this.fx('hit',.61,.73)
     if(k===21) this.fx('fling',.34,.62)
     if(k===24) this.fx('lock',.54,1.25)
+    if(k===28) this.fx('catch',.28,1.72)
   }
   say(key,force=false) {
     if(!radio[key] || (!force && this.spoken.has(key)))return

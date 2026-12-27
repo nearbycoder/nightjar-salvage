@@ -4,6 +4,8 @@ export const layout = {
   Body: "p:V v:V axis:V kind hp r a spin time mode flash heat serial",
   Profile: "stage job frontier patches orders workshop forged nova wire bridle refinery contract record clears alloy saved destroyed best hull swift heavy magnet shell clutch motor skiffs medics screens lances runs routeScore chain routeTime routeSaved",
   Event: "id kind p:V v:V amount",
-  World: "profile:Profile tug:Body pulse:Body barge:Body fixtures:Body:18 wrecks:Body:7 enemies:Body:14 shots:Body:56 drops:Body:22 fleet:Body:12 wells:Body:3 gates:Body:4 events:Event:32 size:V aim:V course:V target:V launch:V bridge:V phase seed sequence time assist pressure layout modifier wave waves nextWave left goal pilots needed gate gateCount gateCharge relays upload maxHull invuln thrust auto selected locked held hooked cable winding cooldown power hot lean magnet module part salvage kills streak streakTime hotHits score clock combo towCount throws blocks autoLoot fired manual seals fuseHits linked chainHits chainClock bestChain hits wireTime chargeHits patch printed grounded streakBest",
+  World: "profile:Profile tug:Body pulse:Body barge:Body fixtures:Body:18 wrecks:Body:7 enemies:Body:14 shots:Body:56 drops:Body:22 fleet:Body:12 wells:Body:3 gates:Body:4 events:Event:32 size:V aim:V course:V target:V launch:V bridge:V phase seed sequence time assist pressure layout modifier wave waves nextWave left goal pilots needed gate gateCount gateCharge relays upload maxHull invuln thrust auto selected locked held hooked cable winding cooldown power hot lean magnet module part salvage kills streak streakTime hotHits score clock combo towCount throws blocks autoLoot fired manual seals fuseHits boost chainHits chainClock bestChain hits wireTime chargeHits patch printed grounded streakBest redline",
+  Bench: "phase count aim target tolerance angular elapsed ready misses fixtures fleet",
 }
-export const words = 2558
+export const words = 2559
+export const benchWords = 11

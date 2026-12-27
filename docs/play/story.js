@@ -52,9 +52,9 @@ export function nextJob(w) {
 
 export function rescue(w) {
   if(w.drops.some(d=>d.kind===1)) return 'Core'
-  if(w.pilots<w.needed && !(w.profile.job===3 && w.seals)) return 'Pilot'
+  if(w.pilots<w.needed && !(w.profile.job===3 && !w.profile.contract && w.seals)) return 'Pilot'
   if(w.barge.kind && !w.barge.mode) return 'Tow'
-  if(w.gate<w.gateCount) return 'Gate'
+  if(w.gate<w.gateCount && (w.layout!==6||w.profile.contract||w.gate<w.wave)) return 'Gate'
   if(w.layout===7 && !w.relays) return 'Bridge'
   if(w.drops.some(d=>d.kind===4)) return 'Patch'
   if(w.drops.some(d=>d.kind===2)) return 'Alloy'
@@ -79,7 +79,8 @@ export function order(w) {
     const count=k=>w.fixtures.filter(b=>b.kind===k).length
     if(count(2))return 'Break clamps  ·  '+count(2)+' left'
     if(count(4))return 'Break hubs  ·  '+count(4)+' left'
-    return 'Power sockets  ·  '+count(3)+' left'
+    if(count(3)) return 'Power sockets  ·  '+count(3)+' left'
+    if(count(5)) return 'Drive cast  ·  governor'
   }
   if(w.pilots<w.needed) return 'Rescue pilots  '+w.pilots+'/'+w.needed
   return (w.layout===1?'Break cutters':'Clear patrol')+'  ·  '+w.left+' left'
@@ -99,6 +100,10 @@ export function directive(w,input,latch) {
   if(!w.throws && w.profile.job===1 && !w.profile.clears) {
     if(w.held>=0) return latch?'Aim at a cutter and tap again':'Aim at a cutter and release'
     return (latch?'Tap ':'Hold ')+trigger+' to hook a wreck'
+  }
+  if(w.held>=0 && w.boost) return latch?'Tap now for a drive cast':'Release now for a drive cast'
+  if(w.redline && !w.left && w.fixtures.some(b=>b.kind===5) && !w.fixtures.some(b=>b.kind===3||b.kind===4||b.kind===2)) {
+    return w.held>=0 ? 'Fly at the governor and release on DRIVE' : 'Hook a wreck, then thrust at the governor'
   }
   if(w.held>=0) return w.hot?(latch?'Tap now for a hot cast':'Release now for a hot cast'):'Release on green for a hot cast'
   if(w.module===0 && w.kills>0 && w.drops.some(b=>b.kind===1)) return nav+'  ·  Recover the green core'

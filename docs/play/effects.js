@@ -68,11 +68,11 @@ export class Effects {
       this.blast(p,34,GREEN,.31)
       this.ray(p,v,GREEN,.11,1.5)
     } else if(k===2) {
-      this.blast(p,a===2?53:31,a===2?GREEN:GOLD,.26)
-      this.shake=Math.max(this.shake,(a===2?3.6:1.9)*size)
-      if(a===2) {
+      this.blast(p,a>=2?53:31,a>=2?GREEN:GOLD,.26)
+      this.shake=Math.max(this.shake,(a>=2?3.6:1.9)*size)
+      if(a>=2) {
         this.spray(p,{x:-v.x*.7,y:-v.y*.7},10*q,[GREEN,'#eaffc3'],.46)
-        this.tag(p,'HOT CAST',GREEN,.67)
+        this.tag(p,a===3?'DRIVE CAST':'HOT CAST',GREEN,.67)
       }
     } else if(k===3) {
       r(25,[GOLD,'#ffd8a5','#ef5921','#f0eae0'],.91,3)
@@ -124,8 +124,12 @@ export class Effects {
     } else if(k===20) {
       this.ray(p,v,GREEN,.47,2)
       this.tag(v,'PATCH +1',GREEN)
-    } else if(k===23) this.tag(p,'NEEDS HOT CAST',GREEN)
+    } else if(k===23) this.tag(p,a?'NEEDS DRIVE CAST':'NEEDS HOT CAST',GREEN)
     else if(k===25) this.blast(p,a,GREEN,.51)
+    else if(k===26 && settings.detail && !settings.reduce) {
+      this.ray(p,v,a===3?BLUE:GREEN,.28,.86)
+    } else if(k===27) this.tag({x:p.x,y:p.y+23},'DRIVE +1 ALLOY',BLUE,.91)
+    else if(k===28)r(13,[GOLD,'#ffecc6','#f67527'],.45)
   }
   step(dt,w,settings) {
     this.shake=Math.max(0,this.shake-dt*34)

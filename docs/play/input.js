@@ -39,6 +39,7 @@ export class Pilot {
     this.padAim=[0,0]
     this.brake=false
     this.touchHold=null
+    this.bufferedHook=false
     document.getElementById('thumb').style.transform=''
     document.getElementById('winch').classList.remove('down')
     if(this.game.g.w.held>=0) this.game.g.action(cmd.cancel)
@@ -49,7 +50,14 @@ export class Pilot {
       if(action===cmd.throw)return
       action=g.w.held>=0?cmd.throw:cmd.hook
     }
-    if(action===cmd.hook && g.w.cooldown>0) this.game.hint('Winch resetting')
+    // A press in the short reel-in interval catches as soon as the line
+    // is free. Lifting before then cancels the pending press.
+    if(action===cmd.hook && g.w.cooldown>0) {
+      if(this.game.settings.latch)this.game.hint('Winch resetting')
+      else this.bufferedHook=true
+      return
+    }
+    this.bufferedHook=false
     g.action(action,...this.aim)
   }
   recover() {
@@ -125,6 +133,7 @@ export class Pilot {
     this.pointer=null
     if(!this.game.playing)return
     if(canceled) {
+      this.bufferedHook=false
       if(at.hooked)this.game.g.action(cmd.cancel)
       return
     }
@@ -172,7 +181,7 @@ export class Pilot {
       this.aim=[0,0,0]
       game.g.action(cmd.cycle)
     }
-    if(key==='KeyX')game.g.action(cmd.cancel)
+    if(key==='KeyX') { this.bufferedHook=false;game.g.action(cmd.cancel) }
     if(key==='KeyE')this.recover()
     if(key==='KeyF'||key==='Enter')game.g.action(cmd.dock)
   }
@@ -182,6 +191,7 @@ export class Pilot {
       this.lock(cmd.hook)
       this.pointer.hooked=true
     }
+    if(this.bufferedHook && game.g.w.cooldown<=0)this.lock(cmd.hook)
     const k=key=>this.keys.has(key)?1:0
     const x=k('KeyD')+k('ArrowRight')-k('KeyA')-k('ArrowLeft')+this.stick[0]+this.padMove[0]
     const y=k('KeyS')+k('ArrowDown')-k('KeyW')-k('ArrowUp')+this.stick[1]+this.padMove[1]
@@ -281,7 +291,7 @@ export class Pilot {
       this.aim=Math.hypot(...this.padAim)>.2?[2,...this.padAim]:[0,0,0]
       this.lock(cmd.hook)
     }
-    if(!(next[0]||next[7])&&(prev[0]||prev[7]) && this.game.g.w.held>=0)this.lock(cmd.throw)
+    if(!(next[0]||next[7])&&(prev[0]||prev[7]) && (this.game.g.w.held>=0||this.bufferedHook))this.lock(cmd.throw)
   }
   watch() {
     const game=this.game, cv=game.view.canvas
@@ -337,7 +347,7 @@ export class Pilot {
         if(this.touchHold!==e.pointerId)return
         this.touchHold=null
         button.classList.remove('down')
-        if(event==='pointercancel')game.g.action(cmd.cancel)
+        if(event==='pointercancel'){this.bufferedHook=false;game.g.action(cmd.cancel)}
         else this.lock(cmd.throw)
       })
     }

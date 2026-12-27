@@ -25,7 +25,7 @@ def generate():
             fields.append(key + (':' + typ if typ != 'f64' else '') + (':' + str(count) if count > 1 else ''))
         sizes[name] = size
         lines.append(f'  {name}: "{" ".join(fields)}",')
-    lines += ['}', f'export const words = {sizes["World"]}', '']
+    lines += ['}', f'export const words = {sizes["World"]}', f'export const benchWords = {sizes["Bench"]}', '']
     return '\n'.join(lines)
 
 if __name__ == '__main__':
