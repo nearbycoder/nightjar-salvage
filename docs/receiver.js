@@ -1,4 +1,5 @@
 import {radio} from './play/cues.js'
+import {Channel,soundPath} from './play/media.js'
 import {icon} from './icons.js'
 
 const $ = id => document.getElementById(id)
@@ -15,8 +16,8 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const ctx = $('trace').getContext('2d')
 const bank = new Map()
 const wave = new Uint8Array(1024)
-let frequency, distance, found, audio, analyzer, player, request = 0, active = false
-let visible, frame = 0, last = 0
+let frequency, distance, found, audio, analyzer, player, envelope, request = 0, active = false
+let visible, channel, frame = 0, last = 0
 
 function trace(time) {
   const powered = !!player && !reduced.matches
@@ -60,17 +61,19 @@ function soundButton(playing) {
 }
 export function stopRadio() {
   request++
+  channel?.stop()
   if(player) {
     player.onended = null
     player.stop()
     player.disconnect()
-    player = null
+    envelope.disconnect()
+    player = envelope = null
   }
   if(active)soundButton(false)
 }
 function buffer(name) {
   if(!bank.has(name)) {
-    const pending=fetch(new URL('./assets/sound/'+name+'.mp3',import.meta.url))
+    const pending=fetch(soundPath(name))
       .then(response=>{
         if(!response.ok) throw new Error('Signal unavailable')
         return response.arrayBuffer()
@@ -90,8 +93,20 @@ async function listen() {
   const [at,len,,line] = channels[frequency]
   $('transcript').textContent = music?line:'“'+line+'”'
   try {
+    const Context=window.AudioContext||window.webkitAudioContext
+    if(!Context) {
+      channel??=new Channel()
+      channel.play(music?'harbor':'radio',music?.53:.88,{
+        from:at,length:len,done:failed=>{
+          if(token!==request)return
+          soundButton(false)
+          if(failed)$('transcript').textContent='Audio unavailable. '+line
+        }
+      })
+      return
+    }
     if(!audio) {
-      audio = new (window.AudioContext||window.webkitAudioContext)()
+      audio = new Context()
       analyzer = audio.createAnalyser()
       analyzer.fftSize = wave.length
       analyzer.connect(audio.destination)
@@ -101,7 +116,7 @@ async function listen() {
     if(token!==request)return
     player = audio.createBufferSource()
     player.buffer = data
-    const gain = audio.createGain()
+    const gain = envelope = audio.createGain()
     const from = audio.currentTime
     const volume = music ? .53 : .88
     gain.gain.setValueAtTime(0,from)
@@ -113,7 +128,7 @@ async function listen() {
       gain.disconnect()
       if(token!==request)return
       player.disconnect()
-      player = null
+      player = envelope = null
       soundButton(false)
     }
     player.start(from,at,len)

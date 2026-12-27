@@ -108,7 +108,12 @@ export class Engine {
         !within(w.held, -1, 6) || !within(w.towCount, 0, 12) ||
         !within(w.gateCount, 0, 4) || !within(w.gate, 0, w.gateCount) ||
         !within(w.locked, -1, 31) || !within(w.profile.hull, 0, 3) || !within(w.profile.job, 1, 15) ||
-        w.size.x < 480 || w.size.y < 480) {
+        !within(w.layout, 1, 7) || !within(w.part, 1, 4) || !within(w.maxHull, 4, 10) ||
+        !within(w.selected, -1, 31) || !within(w.modifier, 0, 4) || !within(w.redline, 0, 1) ||
+        ![w.size.x, w.size.y].every(x => x >= 480 && x <= 1600) ||
+        ![w.profile.magnet, w.profile.shell, w.profile.clutch, w.profile.motor,
+          w.profile.skiffs, w.profile.medics, w.profile.screens, w.profile.lances].every(x => within(x, 0, 3)) ||
+        ![w.profile.nova, w.profile.wire, w.profile.bridle, w.profile.refinery].every(x => within(x, 0, 4))) {
       this.data.set(prev)
       return false
     }

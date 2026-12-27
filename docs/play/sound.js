@@ -1,11 +1,14 @@
 import {kit,radio} from './cues.js'
 
-const soundPath = file => new URL('../assets/sound/'+file+'.mp3',import.meta.url)
+import {soundPath,MediaMix} from './media.js'
+
 export class Mixer {
   constructor(settings,onCaption) {
     this.settings=settings
     this.onCaption=onCaption
     this.cache=new Map()
+    this.retryAfter=new Map()
+    this.musicRequest=0
     this.groups={}
     this.throttle={}
     this.serial=0
@@ -16,10 +19,14 @@ export class Mixer {
     this.blocked=false
   }
   unlock() {
+    if(this.media)return
     if(!this.ctx) {
       try {
         const Context=window.AudioContext || window.webkitAudioContext
-        if(!Context) return
+        if(!Context) {
+          if(window.Audio)this.media=new MediaMix(this.settings)
+          return
+        }
         const ctx=this.ctx=new Context({latencyHint:'interactive'})
         const limiter=ctx.createDynamicsCompressor()
         limiter.threshold.value=-6
@@ -37,19 +44,31 @@ export class Mixer {
         this.levels(true)
         this.load('kit')
         this.load('radio')
-      } catch { this.ctx=null;return }
+      } catch {
+        this.ctx=null
+        if(window.Audio)this.media=new MediaMix(this.settings)
+        return
+      }
     }
     if(this.ctx.state==='suspended' && !this.blocked) this.ctx.resume().catch(()=>{})
   }
   load(file) {
-    if(!this.ctx) return Promise.resolve(null)
+    if(!this.ctx || performance.now()<(this.retryAfter.get(file)||0))return Promise.resolve(null)
     if(!this.cache.has(file)) {
-      const get=fetch(soundPath(file)).then(res=>res.arrayBuffer()).then(b=>this.ctx.decodeAudioData(b))
-      this.cache.set(file,get.catch(()=>{this.cache.delete(file);return null}))
+      const get=fetch(soundPath(file)).then(res=>{
+        if(!res.ok)throw new Error('Radio offline')
+        return res.arrayBuffer()
+      }).then(b=>this.ctx.decodeAudioData(b))
+      this.cache.set(file,get.catch(()=>{
+        this.cache.delete(file)
+        this.retryAfter.set(file,performance.now()+4500)
+        return null
+      }))
     }
     return this.cache.get(file)
   }
   levels(immediate=false) {
+    if(this.media)return this.media.levels(!!this.active)
     if(!this.master)return
     const cfg=this.settings
     const s=immediate?.003:.055,t=this.ctx.currentTime
@@ -82,22 +101,35 @@ export class Mixer {
     try {obj.src.stop(t+seconds)} catch {}
   }
   async music(file) {
-    if(!this.ctx || file===this.track)return
+    if(file===this.track || (!this.ctx && !this.media))return
     this.track=file
+    if(this.media)return this.media.music(file)
+    const request=++this.musicRequest
+    clearTimeout(this.retryMusic)
     const b=await this.load(file)
-    if(!b || file!==this.track) return
+    if(request!==this.musicRequest)return
+    if(!b) {
+      this.retryMusic=setTimeout(()=>{
+        this.track=''
+        this.music(file)
+      },5000)
+      return
+    }
+    if(this.bedFile===file)return
+    this.bedFile=file
     this.fade(this.bed,1.6)
     this.bed=this.node(b,'music',0,1,true)
     this.bed.gain.gain.setTargetAtTime(1,this.ctx.currentTime,.35)
-    for(const key of this.cache.keys()) {
-      if(!['radio','kit',file].includes(key)) this.cache.delete(key)
-    }
+    // Returning to a berth is frequent. Keep its short bed and just the
+    // current flight score, so crossing sectors frees the previous score.
+    if(file!=='harbor')this.cache.delete(file==='score'?'wake':'score')
   }
   fx(name,volume=.7,rate=1,delay=.055) {
-    if(!this.ctx||this.blocked||this.settings.mute)return
+    if((!this.media && this.ctx?.state!=='running')||this.blocked||this.settings.mute)return
     const stamp=performance.now()
     if((this.throttle[name]||0)>stamp) return
     this.throttle[name]=stamp+delay*1000
+    if(this.media)return this.media.fx(kit[name],volume,rate)
     this.load('kit').then(b=>{
       if(!this.blocked && performance.now()-stamp<300)
         this.node(b,'effects',volume,rate,false,...kit[name])
@@ -105,9 +137,10 @@ export class Mixer {
   }
   fly(thrust,held) {
     if(!this.ctx)return
-    if(!this.engine && !this.startingEngine) {
+    if(!this.engine && !this.startingEngine && performance.now()>=(this.retryAfter.get('kit')||0)) {
       this.startingEngine=true
       this.load('kit').then(b=>{
+        this.startingEngine=false
         if(!b)return
         this.engine=this.node(b,'effects',0,1,true,...kit.engine)
         this.reel=this.node(b,'effects',0,1,true,...kit.winch)
@@ -153,7 +186,17 @@ export class Mixer {
     this.levels()
     this.onCaption({key,speaker,text,duration})
     this.fx('squelch',.103,1.42)
-    this.speech=this.node(buffer,'voice',1,1,false,start,duration)
+    if(this.media) {
+      this.media.say(start,duration,failed=>{
+        if(this.serial!==serial)return
+        if(failed)this.timer=setTimeout(()=>this.finishLine(serial),duration*1000)
+        else this.finishLine(serial)
+      })
+      return
+    }
+    // Some browsers need a key or tap before a gamepad can start audio.
+    // Keep captions timed and avoid queuing old calls for the first click.
+    this.speech=this.ctx?.state==='running'?this.node(buffer,'voice',1,1,false,start,duration):null
     if(this.speech) this.speech.src.onended=()=>this.finishLine(serial)
     else this.timer=setTimeout(()=>this.finishLine(serial),duration*1000)
   }
@@ -168,6 +211,7 @@ export class Mixer {
   cancel(reset=false) {
     this.serial++
     clearTimeout(this.timer)
+    this.media?.voice.stop()
     this.fade(this.speech,.08)
     this.queue=[]
     this.speech=null
@@ -178,6 +222,11 @@ export class Mixer {
   }
   suspend(stop) {
     this.blocked=stop
+    if(this.media) {
+      this.media.suspend(stop)
+      if(!stop)this.nextLine()
+      return
+    }
     if(!this.ctx)return
     if(stop) this.ctx.suspend().catch(()=>{})
     else { this.unlock();this.nextLine() }

@@ -21,6 +21,7 @@ priv fn fly(mut w: World, input: V, brake: bool, dt: f64) {
     let top = (if p.hull == 1.0 { 410.0 } else if p.hull == 2.0 { 278.0 } else { 334.0 }) + 28.0 * p.motor
     let accel = top * (if p.hull == 1.0 { 2.85 } else { 2.22 })
     let drive = input.limit(1.0)
+    let field = gravity(w, b.p)
     if drive.mag() > 0.04 || brake { w.auto = 0.0
         w.manual = w.manual + dt }
     if w.auto > 0.0 {
@@ -28,13 +29,29 @@ priv fn fly(mut w: World, input: V, brake: bool, dt: f64) {
         let d = delta.mag()
         let desired = delta.unit().mul((d * 5.8).min(top))
         drive = desired.sub(b.v).mul(8.0 / accel).limit(1.0)
+        // A heavy tug cannot win a stationary burn against a strong well.
+        // Follow the existing orbit for a short arc, then resume pursuit.
+        // This only adjusts plotted courses. Manual thrust stays direct.
+        if d > 86.0 && b.v.mag() < 246.0 && field.mag() > accel * 0.66 {
+            for i in 0..3 {
+                let well = w.wells[i]
+                if well.kind == 0.0 || well.p.dist(b.p) > 76.0 { continue }
+                let radial = b.p.sub(well.p).unit()
+                let tangent = radial.side()
+                let component = tangent.dot(b.v)
+                let side = if component.abs() > 2.0 { component } else { tangent.dot(delta) }
+                let thrust = if side < 0.0 { -0.93 } else { 0.93 }
+                drive = radial.mul(0.36).add(tangent.mul(thrust))
+                break
+            }
+        }
         if d < 12.0 && b.v.mag() < 84.0 { w.auto = 0.0
             b.v = b.v.mul(0.3) }
     }
     w.thrust = drive.mag()
     let damp = if brake { 6.8 } else if w.assist == 2.0 { 1.35 } else { 0.64 }
     b.v = b.v.mul(1.0 - damp * dt).add(drive.mul(accel * dt))
-    b.v = b.v.add(gravity(w, b.p).mul(dt)).limit(top + 30.0)
+    b.v = b.v.add(field.mul(dt)).limit(top + 30.0)
     b.p = b.p.add(b.v.mul(dt))
     edge(mut b, w.size, 28.0, 0.48)
     let heading = if w.held < 0.0 && w.thrust > 0.35 { drive.unit() } else { w.aim }
@@ -46,12 +63,14 @@ priv fn fly(mut w: World, input: V, brake: bool, dt: f64) {
     w.tug = b
 }
 
-// Mode 0 cycles or chooses a target, 1 is an absolute pointer, 2 a stick.
+// Mode 0 cycles or chooses a target, 1 is a moving pointer, 2 a stick,
+// and 3 a pointer at rest over a target it has already acquired.
 // The lock leads by estimated flight time, but doesn't remove the tangential
 // component. Pointing away from a target always permits a free release.
 priv fn sight(mut w: World, mode: i32, pointAt: V) {
     let origin = if w.held >= 0.0 { w.wrecks[w.held.to_u64()].p } else { w.tug.p }
-    let aim = if mode == 1 { pointAt.sub(origin).unit() } else { pointAt.unit() }
+    let pointer = mode == 1 || mode == 3
+    let aim = if pointer { pointAt.sub(origin).unit() } else { pointAt.unit() }
     let best: f64 = 1.0e9
     let choice: f64 = -1.0
     for i in 0..32 {
@@ -59,9 +78,17 @@ priv fn sight(mut w: World, mode: i32, pointAt: V) {
         if b.kind == 0.0 { continue }
         let to = b.p.sub(origin)
         let d = to.mag()
-        let value = if mode == 1 { b.p.dist(pointAt) }
+        let value = if pointer { b.p.dist(pointAt) }
             else if mode == 2 { (1.0 - to.unit().dot(aim)) * 700.0 + d * 0.014 } else { d }
-        if mode == 1 && value > b.r + 21.0 + w.assist * 32.0 { continue }
+        // A still finger can follow one moving target through the swing.
+        // A drag returns immediately to direct aim. Drift keeps the small
+        // acquisition radius, even if the pointer remains still.
+        if mode == 3 && w.held >= 0.0 && w.assist > 0.0 && w.locked == i.to_f64()
+            && value <= b.r + 21.0 + w.assist * 136.0 {
+            choice = i.to_f64()
+            break
+        }
+        if pointer && value > b.r + 21.0 + w.assist * 32.0 { continue }
         if mode == 2 && value > 43.0 + w.assist * 50.0 { continue }
         if mode == 0 && i >= 14 && b.kind == 1.0 && w.selected != i.to_f64() { continue }
         if mode == 0 && i >= 14 && (b.kind == 3.0 || b.kind == 5.0) && w.left > 0.0 && w.selected != i.to_f64() { continue }
@@ -80,7 +107,7 @@ priv fn sight(mut w: World, mode: i32, pointAt: V) {
         aim = w.target.sub(origin).unit()
     } else {
         if mode == 0 { aim = w.tug.axis }
-        w.target = if mode == 1 { pointAt } else { origin.add(aim.mul(280.0)) }
+        w.target = if pointer { pointAt } else { origin.add(aim.mul(280.0)) }
     }
     w.aim = aim
     if w.held < 0.0 { w.launch = V {}

@@ -31,6 +31,7 @@ priv fn hit(mut w: World, index: u64, damage: f64, velocity: V) {
     }
     w.enemies[index] = Body {}
     if w.selected == index.to_f64() { w.selected = -1.0 }
+    if w.locked == index.to_f64() { w.locked = -1.0 }
     w.kills = w.kills + 1.0
     w.left = w.left - 1.0
     w.streak = if w.streakTime > 0.0 { w.streak + 1.0 } else { 1.0 }

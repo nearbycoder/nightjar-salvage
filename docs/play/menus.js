@@ -31,14 +31,40 @@ function title(g) {
     '<div class="home-actions">'+button('start',g.hasSave?'Continue shift':'Launch tug','play','primary',true)+
     button('guide','Flight guide','guide','quiet')+
     '<button class="iconbtn" data-act="settings" aria-label="Settings">'+icon('gear')+'</button></div>'+
-    '<div class="pilot-ready mono"><span class="pill">'+(g.canSave?(g.hasSave?'Local checkpoint':'Systems ready'):'Storage unavailable')+'</span><span> / </span>' + assistModes[g.settings.assist][0]+' assist</div></div>'+support()+'</section>'
+    '<div class="pilot-ready mono"><span class="pill">'+(g.canSave?(g.saveNotice||(g.hasSave?'Local checkpoint':'Systems ready')):'Storage unavailable')+'</span><span> / </span>' + assistModes[g.settings.assist][0]+' assist</div></div>'+support()+'</section>'
 }
 
+function performanceNote(w) {
+  const hits=w.hits===1?'1 hit':w.hits+' hits'
+  const flight=timeText(w.time)+' in flight'
+  if(w.profile.contract)return hits
+  switch(w.profile.job) {
+    case 1:return w.throws+(w.throws===1?' throw':' throws')+' · '+w.hotHits+(w.hotHits===1?' hot kill':' hot kills')
+    case 2:return 'Best chain ×'+w.bestChain
+    case 4:case 8:case 12:return flight
+    case 5:return w.grounded+(w.grounded===1?' wave grounded':' waves grounded')
+    case 7:return 'Best streak ×'+w.streakBest
+    case 9:return w.fuseHits+' detonated'
+    case 10:return w.blocks+' blocked'
+    case 11:return w.hotHits+(w.hotHits===1?' hot kill':' hot kills')
+    case 13:return 'Chain ×'+w.bestChain+' · '+w.grounded+' grounded'
+    default:return hits
+  }
+}
+function challenge(w,done=false) {
+  const hasPatch=w.profile.patches & (1<<(w.profile.job-1))
+  const goal=w.profile.contract?'Avoid hull damage.':jobs[w.profile.job][3]
+  const prize=w.profile.contract?'Unscathed':hasPatch?'Mastery':'Mastery · +3 alloy'
+  const title=done?(w.patch?'Mastery achieved':'Mastery missed'):prize
+  return '<div class="patch-note '+(done&&w.patch?'earned':'')+'">'+icon('patch')+
+    '<span><b class="micro">'+title+'</b>'+(done&&w.patch?'':goal)+
+    '<small class="mono">'+performanceNote(w)+'</small></span></div>'
+}
 function pause(g) {
   const w=g.g.w
   const summary='<div class="pause-ship">'+image('tug'+w.profile.hull)+'<div class="micro acid">'+frames[w.profile.hull][0]+'  /  '+Math.max(0,w.tug.hp)+' hull</div></div>'
   const note=w.profile.contract ? modifiers[w.modifier]+'. '+order(w)+'. '+(w.redline?redlineBrief:'Clear the patrols and recover cargo before the salvage window closes.') : jobs[w.profile.job][2]
-  const left='<div class="brief">'+summary+'<h2>'+currentName(w)+'</h2><p>'+note+'</p>'+band(w)+'</div>'
+  const left='<div class="brief">'+summary+'<h2>'+currentName(w)+'</h2><p>'+note+'</p>'+challenge(w)+band(w)+'</div>'
   const right='<div class="options">'+button('resume','Resume flight','play','primary',true)+button('guide','Flight guide','guide')+button('settings','Settings','gear')+button('restart','Retry job','retry')+downgrade(w)+button('title','Save & leave','back','quiet')+'</div>'
   return frame('On hold',clockText(w),'<div class="split">'+left+right+'</div>',coffee,true,'paused')
 }
@@ -71,7 +97,8 @@ const guides=[
     ['03','Cast','Aim at red machines. The dotted path predicts gravity and recoil. When it turns green, release for a piercing hit and a shockwave.'],
     ['04','Recover','Approach green cores, alloy and blue lifeboats. Recover plots a course to the highest-priority pickup. Dock early when the lane is clear.'],
     ['05','Drive cast','Fly toward the target as the line swings forward. Release on DRIVE to deal triple damage and earn one extra alloy on a kill.'],
-    ['06','Redline',redlineBrief]
+    ['06','Gravity assist','A straight burn can stall at the rim of a well. Thrust along the rim to gather speed. Turn toward your target on the way out.'],
+    ['07','Redline',redlineBrief+' If you run out of room, turn toward the far side of the field and make a fresh approach.']
   ],
   [
     ['fixture1','Fuse and clamp','Hit a yellow can to chain explosions into orange clamps. Keep your distance.'],
@@ -93,7 +120,7 @@ function guide(g) {
   if(tab===0) {
     body+=tabs(['Keys','Mouse','Pad','Touch'],method-1,'device-')
     body+='<div class="controls-list">'+table.map(row=>'<div><span>'+row[0]+'</span><strong>'+row[method]+'</strong></div>').join('')+'</div>'
-    body+='<p class="smallprint">Use arrows or the D-pad to move through menus. Enter or A selects. Esc or B goes back. M toggles sound. Switch on “Tap twice to cast” in Settings for a latched winch.</p>'
+    body+='<p class="smallprint">Use arrows or the D-pad to move through menus. Scroll with Page Up, Page Down or the right stick. Enter or A selects. Esc or B goes back. M toggles sound. Switch on “Tap twice to cast” in Settings for a latched winch.</p>'
   } else {
     body+='<div class="handbook">'+table.map(([key,title,text])=>'<article>'+(tab===1?'<b>'+key+'</b>':image(key))+'<div><h2>'+title+'</h2><p>'+text+'</p></div></article>').join('')+'</div>'
   }
@@ -121,7 +148,7 @@ function dock(g) {
   const title=p.contract?'Contract '+pad(p.contract+1):jobs[next][1]
   const description=p.contract?modifiers[(p.contract%4)+1]+'. '+redlineBrief:jobs[next][2]
   const left='<div class="receipt">'+tag(currentName(w)+' / Clear','acid')+'<div class="stats">'+stat('Alloy','+'+w.salvage)+stat('Pilots','+'+w.pilots)+stat('Flight',timeText(w.time))+'</div>'+
-    '<div class="patch-note '+(w.patch?'earned':'')+'">'+icon('patch')+'<span>'+(w.patch?'Mastery achieved':p.contract?'Avoid hull damage':jobs[p.job][3])+'</span></div>'+
+    challenge(w,true)+
     '<div class="hangar">'+image('tug'+p.hull)+'<div><b>'+frames[p.hull][0]+'</b><div class="micro">'+(w.printed?frames[w.printed-10][0]+' printed':w.autoLoot+' automated recoveries')+'</div></div></div></div>'
   const missed=!p.contract&&w.module!==1?'<p class="missed">'+jobs[p.job][5]+'</p>':''
   const right='<div class="briefing">'+tag(number,'cold')+'<h2>'+title+'</h2><p>'+description+'</p>'+

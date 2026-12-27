@@ -87,7 +87,7 @@ export function order(w) {
 }
 
 export function directive(w,input,latch) {
-  const trigger=input==='pad'?'RT':input==='keys'?'Space':input==='touch'?'a wreck':'mouse'
+  const trigger=input==='pad'?'RT':input==='keys'?'Space':'a wreck'
   const nav=input==='pad'?'X':input==='keys'?'E':'Tap'
   if(w.phase===2) return w.module===0?nav+'  ·  Retrieve the green core':'Bank now or collect more alloy'
   if(w.layout===7 && !w.relays) {
@@ -98,10 +98,18 @@ export function directive(w,input,latch) {
     return w.held>=0?'Keep holding to ground the wave':'Hook a wreck to block the wave'
   }
   if(!w.throws && w.profile.job===1 && !w.profile.clears) {
-    if(w.held>=0) return latch?'Aim at a cutter and tap again':'Aim at a cutter and release'
+    if(w.held>=0) {
+      if(w.locked>=0)return latch?'On target  ·  Tap again on green':'On target  ·  Release on green'
+      return latch?'Tap a cutter to fling':'Aim at a cutter and release'
+    }
+    if(trigger==='a wreck')return latch?'Tap a wreck, then a cutter':'Drag a wreck toward a cutter'
     return (latch?'Tap ':'Hold ')+trigger+' to hook a wreck'
   }
   if(w.held>=0 && w.boost) return latch?'Tap now for a drive cast':'Release now for a drive cast'
+  if(!w.auto && w.thrust>.5 && Math.hypot(w.tug.v.x,w.tug.v.y)<128 &&
+      w.wells.some(b=>b.kind && Math.hypot(b.p.x-w.tug.p.x,b.p.y-w.tug.p.y)<69)) {
+    return 'Thrust along the rim to escape the well'
+  }
   if(w.redline && !w.left && w.fixtures.some(b=>b.kind===5) && !w.fixtures.some(b=>b.kind===3||b.kind===4||b.kind===2)) {
     return w.held>=0 ? 'Fly at the governor and release on DRIVE' : 'Hook a wreck, then thrust at the governor'
   }

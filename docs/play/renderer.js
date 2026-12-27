@@ -199,7 +199,9 @@ export class Renderer {
       }
       if(w.profile.job===1 && !w.profile.contract && !w.throws && i===0 && w.held<0 && !w.profile.clears) {
         brackets(c,x,y,28,amber,1.7)
-        mark(x,y+(this.box.portrait?-47:45),'WRECK',amber)
+        const trigger=this.inputMode==='keys'?'SPACE':this.inputMode==='pad'?'RT':''
+        const how=trigger?(this.settings.latch?'TAP ':'HOLD ')+trigger:this.settings.latch?'TAP WRECK':'DRAG WRECK'
+        mark(x,y+(this.box.portrait?-47:45),how,amber)
       }
     }
   }
@@ -272,6 +274,10 @@ export class Renderer {
     }
     c.globalAlpha=1
     if(!locked) {
+      if(w.profile.job===1 && !w.throws && !w.profile.clears) {
+        const cutter=w.enemies.find(e=>e.kind)
+        if(cutter)mark(cutter.p.x,cutter.p.y-46,'AIM HERE',fire)
+      }
       const {x,y}=target
       circle(c,x,y,12,'',frost,1.25)
       line(c,x-16,y,x+16,y,frost,1)
@@ -284,7 +290,7 @@ export class Renderer {
         const a=heading(w.aim)
         for(let i=0;i<3;i++) arc(c,r.x,r.y,38+i*5,a-.47,a+.47,cyan,2.4)
       }
-      mark(r.x,r.y-46,w.boost?'DRIVE':'RELEASE',green)
+      mark(r.x,r.y-46,w.boost?'DRIVE':this.settings.latch?'TAP NOW':'RELEASE',green)
     } else if(!w.throws && !w.profile.clears && w.profile.job===1) mark(r.x,r.y-44,'SWING',frost)
   }
 }

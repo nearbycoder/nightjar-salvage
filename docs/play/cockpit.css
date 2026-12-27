@@ -82,7 +82,7 @@ body.touch .hud-btn{min-height:44px}
 .pilot-ready>span+span{margin:0 6px;color:var(--dim)}
 .boot{justify-content:center}
 #load{margin-top:20px}
-.overlay{display:grid;place-items:center;padding:calc(16px + var(--safeT)) max(18px,var(--safeX)) calc(16px + var(--safeB));background:linear-gradient(120deg,#02070ad1,#050a10a6);overflow:auto;overscroll-behavior:contain}
+.overlay{display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;padding:calc(16px + var(--safeT)) max(18px,var(--safeX)) calc(16px + var(--safeB));background:linear-gradient(120deg,#02070ad1,#050a10a6);overflow:auto;overscroll-behavior:contain}
 .console{position:relative;width:min(100%,790px);display:flex;flex-direction:column;max-height:100%;border:1px solid #56666c;box-shadow:0 22px 95px #000c,0 0 0 6px #04090c91;background:linear-gradient(125deg,#17252bed,#0c1319f9 60%),#0e1519;--gutter:clamp(18px,2.5vw,32px)}
 .console::before,.console::after{content:'';position:absolute;left:-1px;top:-1px;height:3px;width:86px;background:var(--hot)}
 .console::after{left:auto;right:-1px;top:auto;bottom:-1px;width:30px}
@@ -153,6 +153,10 @@ body.touch .hud-btn{min-height:44px}
 .patch-note,.bonus{display:flex;align-items:center;gap:9px;font-size:15px;line-height:1.28;color:var(--dim)}
 .patch-note{background:#121d20;padding:10px;border:1px solid #4a595b}
 .patch-note.earned{color:var(--green);border-color:#97be4573}
+.patch-note .micro,.patch-note small{display:block;font-size:11px}
+.patch-note .micro{margin-bottom:3px}
+.patch-note small{margin-top:4px;color:#d2d9d5}
+.brief .patch-note{margin-top:13px}
 .patch-note .ic,.bonus .ic{width:22px;height:22px}
 .bonus{margin:13px 0 19px;color:var(--rust)}
 .hangar{display:flex;align-items:center;gap:6px;margin-top:16px}
@@ -328,6 +332,7 @@ body.touch .hud-btn{min-height:44px}
   .pilot-ready{margin-top:7px}
   .overlay{display:block;padding:calc(7px + var(--safeT)) max(15px,var(--safeX)) calc(7px + var(--safeB))}
   .console{max-height:none;margin:0 auto;--gutter:18px}
+  .console-body{overflow:visible}
   .console header,.console footer{padding-block:10px}
   .console header+div{padding-block:11px}
   .console h1{font-size:31px}

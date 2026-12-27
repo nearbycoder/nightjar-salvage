@@ -24,10 +24,15 @@ for(const dialog of [cinema,photo]) {
   dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close())
   dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
 }
+let firstPlay=true
 $('watch').addEventListener('click',()=>{
   stopRadio()
   cinema.showModal()
   cinema.scrollTop = 0
+  if(firstPlay && trailer.textTracks?.[0]) {
+    trailer.textTracks[0].mode='showing'
+    firstPlay=false
+  }
   trailer.play().catch(()=>{})
 })
 cinema.addEventListener('close',()=>trailer.pause())
@@ -109,7 +114,7 @@ const hints = [
   [['Slide the left pad','Tap near the tug','Hold Winch, lift','Drag from Winch','Tap a pickup or gate','Tap Bank','Tap Pause or Back'],
    'You can fly with one finger. Tap open space to steer. Press on a machine, drag to adjust, then lift to throw.'],
   [['Left stick','B or LT','Hold RT or A, release','Right stick or Y to cycle','X','RB','Menu or B in menus'],
-   'Use a standard gamepad. Press A to wake the pad and select. Move through menus with the D-pad or left stick.']
+   'Use a standard gamepad. Press A to wake the pad and select. Move through menus with the D-pad or left stick. The right stick scrolls long pages.']
 ]
 const devices = all('.devices button')
 function scheme(index) {

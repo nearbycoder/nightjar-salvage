@@ -196,6 +196,7 @@ priv fn breakLink(mut w: World, index: u64, impact: V) {
     if b.kind == 0.0 { return }
     w.fixtures[index] = Body {}
     if w.selected == index.to_f64() + 14.0 { w.selected = -1.0 }
+    if w.locked == index.to_f64() + 14.0 { w.locked = -1.0 }
     if b.kind > 1.0 { w.seals = w.seals - 1.0 }
     if b.kind == 3.0 { w.chargeHits = w.chargeHits + 1.0 }
     w.chainHits = if w.chainClock > 0.0 { w.chainHits + 1.0 } else { 1.0 }

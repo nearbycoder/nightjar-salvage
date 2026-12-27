@@ -65,6 +65,16 @@ export class Pilot {
     this.game.mix.fx('tap',.42)
   }
   viewport(e) { return this.game.view.world(e.clientX,e.clientY) }
+  point(e,p) {
+    // Measure drag intent in CSS pixels. Ignore sub-threshold finger wobble
+    // only after a lock, so free aim keeps its full precision.
+    const [mode,x,y]=this.aim
+    if (mode===3 && this.game.g.w.held>=0) {
+      const moved=Math.hypot(p.x-x,p.y-y)*this.game.view.box.scale
+      if(moved<(e.pointerType==='touch'?9:4))return
+    }
+    this.aim=[1,p.x,p.y]
+  }
   press(e) {
     if(!this.game.playing)return
     e.preventDefault()
@@ -91,7 +101,7 @@ export class Pilot {
     const hit=w.enemies.some(b=>near(b,b.r+3)) || w.fixtures.some(b=>near(b,b.r+3))
     const load=w.wrecks.some(b=>near(b,b.r+5))
     const steering=!(hit||load) && (goal||blue||drop)
-    this.aim=[1,p.x,p.y]
+    this.point(e,p)
     if(this.game.settings.latch && w.held>=0) {
       this.lock(cmd.hook)
       return
@@ -120,7 +130,7 @@ export class Pilot {
     const at=this.pointer
     if((at && at.id===e.pointerId) || (this.game.g.w.held>=0 && e.pointerType==='mouse')) {
       const pos=this.viewport(e)
-      this.aim=[1,pos.x,pos.y]
+      this.point(e,pos)
       if(at && !at.hooked && Math.hypot(e.clientX-at.x,e.clientY-at.y)>7) {
         this.lock(cmd.hook)
         at.hooked=true
@@ -138,7 +148,7 @@ export class Pilot {
       return
     }
     const pos=this.viewport(e)
-    this.aim=[1,pos.x,pos.y]
+    this.point(e,pos)
     if(!at.hooked)this.game.g.action(cmd.steer,1,pos.x,pos.y)
     else this.lock(cmd.throw)
   }
@@ -157,6 +167,11 @@ export class Pilot {
       if(key==='Escape' || key==='Backspace' || (key==='KeyP' && game.screen==='pause')) {
         e.preventDefault()
         if(!e.repeat)game.back()
+      } else if(key==='PageUp' || key==='PageDown') {
+        const body=this.panel()
+        if(!body || document.activeElement?.type==='range')return
+        e.preventDefault()
+        body.scrollTop+=(key==='PageUp'?-1:1)*body.clientHeight*.78
       } else if(['ArrowDown','ArrowUp','ArrowRight','ArrowLeft'].includes(key)) {
         if(document.activeElement?.type==='range' && ['ArrowRight','ArrowLeft'].includes(key))return
         e.preventDefault()
@@ -197,8 +212,16 @@ export class Pilot {
     const y=k('KeyS')+k('ArrowDown')-k('KeyW')-k('ArrowUp')+this.stick[1]+this.padMove[1]
     const a=k('KeyL')-k('KeyJ')+this.padAim[0],b=k('KeyK')-k('KeyI')+this.padAim[1]
     if(Math.hypot(a,b)>.17)this.aim=[2,a,b]
-    if(this.aim[0]===1 && game.g.w.held<0 && !this.pointer)this.aim=[0,0,0]
+    const pointerAim=this.aim[0]===1 || this.aim[0]===3
+    if(pointerAim && game.g.w.held<0 && !this.pointer)this.aim=[0,0,0]
     game.g.tick(x,y,...this.aim,!!(this.brake || k('ShiftLeft') || k('ShiftRight')))
+    // Give each deliberate drag a fresh acquisition before holding that lock.
+    if(pointerAim && game.g.w.held>=0)this.aim[0]=game.g.w.locked>=0?3:1
+  }
+  panel() {
+    const body=document.querySelector('#screens .console-body')
+    if(body && body.scrollHeight>body.clientHeight)return body
+    return document.querySelector('#screens .overlay')
   }
   items() {
     return [...document.getElementById('screens').querySelectorAll(controls)].filter(el=>el.getClientRects().length>0)
@@ -266,6 +289,14 @@ export class Pilot {
       if(!prev.some(Boolean))this.game.unlock()
     }
     if(!this.game.playing) {
+      // The handbook and the archive include text between focusable controls.
+      // Let the pilot read every line without moving the selection.
+      const scroll=at(pad,3)
+      if(Math.abs(scroll)>.13) {
+        const body=this.panel()
+        if(body)body.scrollTop+=scroll*Math.min(42,time-(this.lastPoll||time))*0.58
+      }
+      this.lastPoll=time
       if(pressed(0)) { this.activate();return }
       if(pressed(1)||pressed(9)) {
         if(pressed(9)&&this.game.screen==='title')this.activate()

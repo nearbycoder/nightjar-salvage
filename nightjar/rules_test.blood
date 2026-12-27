@@ -227,3 +227,39 @@ test "the manifest widens after a miss, accepts four choices and resets in isola
     for i in 0..200 { exercise(mut b, 0, 0.02, 1) }
     assert b.phase == 3.0
 }
+
+test "a still pointer tracks its moving cutter but a deliberate drag breaks lock" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    let cursor = w.enemies[0].p
+    action(mut w, 1, 1, cursor.x, cursor.y)
+    assert w.held >= 0.0 && w.locked == 0.0
+    w.enemies[0].p = cursor.add(v(116.0, 8.0))
+    sight(mut w, 3, cursor)
+    assert w.locked == 0.0
+    sight(mut w, 1, cursor.add(v(-42.0, -54.0)))
+    assert w.locked < 0.0
+    sight(mut w, 1, w.enemies[1].p)
+    assert w.locked == 1.0
+    let previous = w.enemies[1].p
+    w.enemies[1].p = previous.add(v(-113.0, 0.0))
+    aid(mut w, 0.0)
+    sight(mut w, 3, previous)
+    assert w.locked < 0.0
+}
+
+test "a plotted course escapes a gravity well without redirecting manual thrust" {
+    let w = World { size: v(1080.0, 648.0), assist: 1.0, profile: Profile { hull: 2.0 } }
+    w.wells[0] = Body { kind: 1.0, p: v(405.0, 342.0), hp: 1.46 }
+    w.tug = Body { kind: 1.0, p: v(449.0, 342.0) }
+    w.course = v(856.0, 342.0)
+    fly(mut w, v(1.0, 0.0), false, 1.0 / 120.0)
+    assert w.tug.v.y == 0.0
+    w.auto = 1.0
+    for i in 0..840 {
+        fly(mut w, V {}, false, 1.0 / 120.0)
+        if w.auto == 0.0 { break }
+    }
+    assert w.tug.p.dist(w.course) < 22.0
+    assert w.auto == 0.0
+}

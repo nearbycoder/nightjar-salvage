@@ -42,4 +42,8 @@ All fonts are self-hosted under the SIL Open Font License 1.1. Each directory en
 - [Barlow Condensed](docs/assets/fonts/barlowcondensed-OFL.txt), ExtraBold. Copyright 2017 The Barlow Project Authors. Subset and converted to WOFF2 from the [Google Fonts sources](https://github.com/google/fonts/tree/main/ofl/barlowcondensed).
 - [IBM Plex Mono](docs/assets/fonts/ibmplexmono-OFL.txt), Medium. Copyright © 2017 IBM Corp., with Reserved Font Name “Plex”. The unmodified WOFF2 is from [@ibm/plex-mono 2.5.0](https://www.npmjs.com/package/@ibm/plex-mono/v/2.5.0).
 
-The runtime ships the compiled Blood module and plain web files. The compilers, media encoders, test libraries and generation services used during production are external tools.
+## Flight computer
+
+[Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24) compiled the simulation to WebAssembly. The release includes the [Blood MIT license](docs/legal/blood/LICENSE), copyright 2026 Anomaly, and the distribution’s [third-party notices](docs/legal/blood/THIRD-PARTY-NOTICES.md) and [Unicode license](docs/legal/blood/UNICODE-LICENSE.txt). The notices include the sources of the Wasm math routines and cover the full upstream distribution. Only the compiled game module is shipped.
+
+The compilers, media encoders, test libraries and generation services used during production are external tools.

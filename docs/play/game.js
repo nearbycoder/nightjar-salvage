@@ -1,4 +1,4 @@
-import {Engine,cmd,phase} from './engine.js'
+import {Engine,cmd} from './engine.js'
 import {landscapes} from './space.js'
 import {Renderer,geometry} from './renderer.js'
 import {Pilot} from './input.js'
@@ -40,25 +40,17 @@ class Flight {
     this.screen='title'
     this.playing=false
     this.touch=navigator.maxTouchPoints>0
-    let saved
-    try {
-      const key=storageKey+'.check'
-      localStorage.setItem(key,'1')
-      localStorage.removeItem(key)
-      saved=JSON.parse(localStorage.getItem(storageKey)||'null')
-    } catch { this.canSave=false }
+    const box=this.measure()
+    this.g.start(box.sw,box.sh)
+    const saved=this.readCheckpoint()
     this.settings=settingsFrom(saved?.settings)
+    this.g.aid(this.settings.assist)
+    if(this.g.w.held>=0)this.g.action(cmd.cancel)
     this.view=new Renderer($('field'),engine,art,this.settings)
     try { this.view.pennant=localStorage.getItem('nearbycoder.nightjar-salvage.manifest.v1')==='lifeboat-9' } catch {}
     this.mix=new Mixer(this.settings,data=>this.caption(data))
     this.pilot=new Pilot(this)
-    const box=this.measure()
-    this.g.start(box.sw,box.sh,this.settings.assist)
-    if(saved?.save && this.g.restore(saved.save)) {
-      this.hasSave=true
-      if(this.g.w.held>=0)this.g.action(cmd.cancel)
-    }
-    if(Array.isArray(saved?.heard))this.heard=new Set(saved.heard)
+    if(Array.isArray(saved?.heard))this.heard=new Set(saved.heard.filter(key=>typeof key==='string'))
     this.resize()
     this.bind()
     this.paint()
@@ -79,11 +71,42 @@ class Flight {
     this.view.render(0)
     this.showDawn()
   }
+  readCheckpoint() {
+    try {
+      localStorage.setItem(storageKey+'.check','1')
+      localStorage.removeItem(storageKey+'.check')
+    } catch { this.canSave=false }
+    // A full disk may still allow reads. A damaged checkpoint must not
+    // disable saving or overwrite the last usable one on the next save.
+    for(const key of [storageKey,storageKey+'.previous']) {
+      let raw
+      try { raw=localStorage.getItem(key) } catch { return }
+      if(raw===null)continue
+      try {
+        const data=JSON.parse(raw)
+        if(data?.save===null && data.settings)return data
+        if(this.g.restore(data?.save)) {
+          this.hasSave=true
+          this.lastGood=raw
+          this.saveNotice=key===storageKey?'':'Recovered checkpoint'
+          return data
+        }
+      } catch { /* Try the last known good checkpoint. */ }
+      this.saveNotice='Unreadable save'
+    }
+  }
   save() {
     if(!this.canSave)return
     try {
       const data={settings:this.settings,heard:[...this.heard],save:this.hasSave?this.g.snapshot():null}
-      localStorage.setItem(storageKey,JSON.stringify(data))
+      const raw=JSON.stringify(data)
+      if(raw===this.lastGood)return
+      localStorage.setItem(storageKey,raw)
+      if(this.lastGood) {
+        try { localStorage.setItem(storageKey+'.previous',this.lastGood) } catch {}
+      }
+      this.lastGood=this.hasSave?raw:null
+      this.saveNotice=''
     } catch {
       this.canSave=false
       this.hint('Storage blocked. Keep this tab open to retain progress.')
@@ -216,17 +239,17 @@ class Flight {
   }
   paint(keep) {
     const layer=$('screens')
-    const pos=layer.querySelector('.console-body')?.scrollTop||0
+    const pos=this.pilot.panel()?.scrollTop||0
     $('hud').hidden=true
     layer.hidden=false
     layer.innerHTML=menu(this)
     paintCards(this.g.w.profile,this.view.pennant)
-    const focus=keep && layer.querySelector('[data-act="'+keep+'"]') || layer.querySelector('[data-default]') || layer.querySelector('button')
+    if(keep && this.pilot.panel())this.pilot.panel().scrollTop=pos
+    const focus=keep && layer.querySelector('[data-act="'+keep+'"]:not(:disabled)') || layer.querySelector('[data-default]') || layer.querySelector('button')
     if(focus) {
       focus.focus({preventScroll:true})
       if(this.pilot.type==='pad')this.pilot.focus(focus)
     }
-    if(keep && layer.querySelector('.console-body'))layer.querySelector('.console-body').scrollTop=pos
     document.body.dataset.screen=this.screen
     if(this.screen==='ending') {
       this.arrivalLayer=$('arrival')
@@ -273,7 +296,7 @@ class Flight {
     const w=this.g.w
     if(w.phase===1) { this.launch(true);return }
     if(this.screen==='yard') {
-      this.paint()
+      this.paint('do-'+code)
       if(code>=30)this.hint(w.profile.orders?'Frame queued for printing':'Order cancelled')
       else this.hint(code>=20?'Engineering installed':frames[w.profile.hull][0]+' equipped')
     } else {
@@ -281,6 +304,7 @@ class Flight {
     }
   }
   handle(act) {
+    if(!this.playing)this.hideHint()
     const [name,n]=act.split('-')
     const code=Number(n)
     if(name!=='mute'&&name!=='recover')this.mix.fx('tap',.4,1)
@@ -361,10 +385,15 @@ class Flight {
     const index=w.profile.contract?'C'+pad(w.profile.contract):pad(w.profile.job)
     const name=w.profile.contract?(w.redline?'Redline':modifiers[w.modifier]):currentName(w)
     text('taskName',index+' / '+name+(w.waves>1?' · '+w.wave+'/'+w.waves:''))
-    text('task',order(w))
+    const goal=order(w)
+    text('task',goal)
+    // Announce a new instruction once. Leave the changing timers and
+    // upload percentage on the screen without flooding the speaker.
+    text('objective',goal.replace(/  ·  \d+s$|  \d+%$/,''))
     put('alloy','alloy',w.profile.alloy+w.salvage)
     put('crew','crew',w.towCount)
     text('core',w.module===1?'CORE':'')
+    this.view.inputMode=this.pilot.type
     const help=directive(w,this.pilot.type,this.settings.latch)
     text('helpLine',help)
     $('helpLine').classList.toggle('hot',!!w.hot && w.held>=0)
