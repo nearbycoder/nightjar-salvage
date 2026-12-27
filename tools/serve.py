@@ -13,6 +13,7 @@ class Pages(SimpleHTTPRequestHandler):
         '.wasm':'application/wasm', '.webp':'image/webp', '.woff2':'font/woff2',
         '.vtt':'text/vtt', '.mp4':'video/mp4', '.mp3':'audio/mpeg',
         '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml',
+        '.webmanifest':'application/manifest+json',
     }
 
     def send_head(self):
