@@ -1,0 +1,321 @@
+namespace nightjar
+
+priv fn hurt(mut w: World, pos: V) {
+    if w.invuln > 0.0 || w.phase != 1.0 { return }
+    w.tug.hp = w.tug.hp - 1.0
+    w.hits = w.hits + 1.0
+    w.invuln = if w.assist == 2.0 { 2.6 } else { 1.36 }
+    w.tug.flash = 0.22
+    let kick = w.tug.p.sub(pos).unit().mul(135.0)
+    w.tug.v = w.tug.v.add(kick)
+    w.streak = 0.0
+    emit(mut w, 6.0, w.tug.p, kick, w.tug.hp)
+    if w.tug.hp <= 0.0 {
+        w.phase = 5.0
+        emit(mut w, 15.0, w.tug.p, w.tug.v, 1.0)
+    }
+}
+
+priv fn hit(mut w: World, index: u64, damage: f64, velocity: V) {
+    let b = w.enemies[index]
+    if b.kind == 0.0 { return }
+    let plated = b.kind == 6.0 && damage < 2.0 && velocity.unit().dot(b.axis) < -0.18
+    let harm = if plated { 0.5 } else { damage }
+    b.hp = b.hp - harm
+    if b.hp > 0.0 {
+        b.flash = 0.16
+        if b.kind < 4.0 || b.kind == 6.0 { b.v = b.v.add(velocity.limit(780.0).mul(0.26)) }
+        w.enemies[index] = b
+        emit(mut w, 3.0, b.p, velocity, harm)
+        return
+    }
+    w.enemies[index] = Body {}
+    if w.selected == index.to_f64() { w.selected = -1.0 }
+    w.kills = w.kills + 1.0
+    w.left = w.left - 1.0
+    w.streak = if w.streakTime > 0.0 { w.streak + 1.0 } else { 1.0 }
+    w.streakTime = 4.5
+    w.combo = w.combo.max(w.streak)
+    w.streakBest = w.streakBest.max(w.streak)
+    if damage >= 2.0 { w.hotHits = w.hotHits + 1.0 }
+    w.score = w.score + (200.0 + b.kind * 50.0 + 125.0 * (damage - 1.0)) * (1.0 + (w.streak - 1.0) * 0.25)
+    emit(mut w, 4.0, b.p, velocity, b.kind)
+    if damage >= 2.0 { shock(mut w, b.p) }
+    if w.layout != 7.0 && (w.kills == 1.0 || (w.module < 0.0 && w.left == 0.0)) {
+        let ejection = w.tug.p.sub(b.p).unit().mul(47.0)
+        drop(mut w, 1.0, b.p, ejection, if w.layout == 1.0 { 32.0 } else { 21.0 })
+        w.module = 0.0
+    }
+    let angle = random(mut w) * std.f64.TAU
+    drop(mut w, 2.0, b.p.add(dir(angle).mul(15.0)), dir(angle).mul(75.0), 13.0)
+    if b.kind >= 3.0 { drop(mut w, 2.0, b.p, dir(angle + 2.45).mul(116.0), 13.0) }
+    if w.kills.rem_euclid(4.0) == 0.0 && w.tug.hp < w.maxHull {
+        drop(mut w, 4.0, b.p, dir(angle - 1.52).mul(90.0), 16.0)
+    }
+    if b.kind == 5.0 {
+        w.relays = w.relays - 1.0
+        if w.relays > 0.0 {
+            enemy(mut w, 2.0, 0.17, if w.relays == 2.0 { 0.18 } else { 0.84 }, 2.9)
+            enemy(mut w, if w.relays == 1.0 { 6.0 } else { 1.0 }, 0.87, 0.68, 3.9)
+            w.goal = w.goal + 2.0
+        }
+        if w.relays <= 0.0 {
+            w.pulse = Body {}
+            // The final relay opens the emergency circuit. Remaining guards
+            // stand down, so the bridge is approached under a ceasefire.
+            for i in 0..14 {
+                if w.enemies[i].kind != 0.0 {
+                    emit(mut w, 8.0, w.enemies[i].p, V {}, 1.0)
+                    w.enemies[i] = Body {}
+                }
+            }
+            w.left = 0.0
+            w.shots = [Body {}; 56]
+            // Mara carries the one civilian override. Bring her launch
+            // around the ship's keel to the pressure dock before transmitting.
+            transport(mut w, 0.20, 0.25)
+            gate(mut w, 0.48, 0.73)
+            gate(mut w, 0.66, 0.50)
+            emit(mut w, 13.0, w.bridge, V {}, 0.0)
+        }
+    }
+}
+
+priv fn shoot(mut w: World, from: V, axis: V, speed: f64, team: f64) {
+    for i in 0..56 {
+        if w.shots[i].kind == 0.0 {
+            let pos = from.add(axis.mul(24.0))
+            if team == 1.0 { w.fired = w.fired + 1.0 }
+            w.shots[i] = Body { kind: team, p: pos, v: axis.mul(speed), axis, r: 6.0, time: 6.0 }
+            emit(mut w, 5.0, pos, axis, team)
+            return
+        }
+    }
+}
+
+priv fn disrupt(mut w: World, pos: V, velocity: V, source: f64) {
+    w.blocks = w.blocks + 1.0
+    w.score = w.score + 50.0
+    emit(mut w, 8.0, pos, velocity, source)
+}
+
+priv fn laser(mut w: World, b: Body) {
+    let length: f64 = 1840.0
+    if w.held >= 0.0 {
+        let rock = w.wrecks[w.held.to_u64()]
+        let offset = rock.p.sub(b.p)
+        if offset.dot(b.axis) > 0.0 && offset.cross(b.axis).abs() < 29.0 {
+            length = offset.dot(b.axis)
+            disrupt(mut w, rock.p, b.axis, 2.0)
+        }
+    }
+    let target = w.tug.p.sub(b.p)
+    if target.dot(b.axis) > 0.0 && target.dot(b.axis) < length && target.cross(b.axis).abs() < 21.0 {
+        hurt(mut w, b.p)
+    }
+    emit(mut w, 17.0, b.p, b.p.add(b.axis.mul(length)), 1.0)
+}
+
+// One second before firing the attacker commits to a bearing. Rams cross the
+// telegraphed strip, batteries fire a beam, gunships bracket a predicted path.
+priv fn opposition(mut w: World, dt: f64) {
+    let difficulty = (if w.assist == 2.0 { 0.71 } else if w.assist == 0.0 { 1.14 } else { 1.0 }) * w.pressure
+    let extra = if w.modifier == 1.0 { 1.19 } else { 1.0 }
+    let speed = (if w.layout < 3.0 { 190.0 } else { 254.0 }) * difficulty.sqrt() * extra
+    for i in 0..14 {
+        let b = w.enemies[i]
+        if b.kind == 0.0 { continue }
+        let delta = w.tug.p.sub(b.p)
+        let d = delta.mag()
+        let axis = delta.unit()
+        let warn = if b.kind == 4.0 { 1.35 } else { 1.0 }
+        b.time = b.time - dt * difficulty.min(1.25)
+        b.flash = (b.flash - dt).max(0.0)
+        if b.mode == 0.0 {
+            b.axis = w.tug.p.add(w.tug.v.mul(0.22)).sub(b.p).unit()
+            if b.time <= warn { b.mode = 1.0 }
+        }
+        if b.kind == 5.0 {
+            let before = b.p
+            b.a = b.a + (0.31 + 0.09 * (3.0 - w.relays)) * dt
+            b.p = w.bridge.add(dir(b.a).mul(146.0))
+            b.v = b.p.sub(before).mul(1.0 / dt)
+        } else if b.kind < 4.0 || b.kind == 6.0 {
+            if b.mode == 2.0 {
+                if b.time < 0.0 { b.mode = 0.0
+                    b.time = 2.7
+                    b.v = b.v.mul(0.28) }
+            } else {
+                let orbit = if b.kind == 2.0 { 198.0 } else if b.kind == 3.0 || b.kind == 6.0 { 335.0 } else { 284.0 }
+                let chase = (d - orbit).clamp(-62.0, 103.0)
+                let strafe = (if b.kind == 3.0 { 43.0 } else if b.kind == 6.0 { 85.0 } else { 65.0 }) * b.spin
+                let drive = if b.mode == 1.0 { V {} } else { axis.mul(chase).add(axis.side().mul(strafe)) }
+                let pace = if w.layout == 1.0 { 0.47 } else { 1.0 }
+                b.v = b.v.add(drive.mul(pace).sub(b.v).mul(1.7 * dt))
+                b.v = b.v.add(gravity(w, b.p).mul(dt * 0.35))
+                for j in 0..14 {
+                    if j == i || w.enemies[j].kind == 0.0 { continue }
+                    let away = b.p.sub(w.enemies[j].p)
+                    if away.mag() < 100.0 {
+                        b.v = b.v.add(away.unit().mul((100.0 - away.mag()) * dt * 6.0))
+                    }
+                }
+            }
+            b.p = b.p.add(b.v.mul(dt))
+            edge(mut b, w.size, 42.0, 0.58)
+        }
+        if b.mode == 1.0 && b.time <= 0.0 {
+            b.mode = 0.0
+            b.time = if w.layout == 1.0 { 5.5 } else { 2.96 + random(mut w) * 1.32 }
+            if b.kind == 2.0 {
+                b.mode = 2.0
+                b.time = 0.82
+                b.v = b.axis.mul(446.0 * difficulty.sqrt())
+                emit(mut w, 5.0, b.p, b.axis, 3.0)
+            } else if b.kind == 4.0 {
+                laser(mut w, b)
+            } else {
+                shoot(mut w, b.p, b.axis, speed, 1.0)
+                if b.kind == 3.0 || b.kind == 6.0 || (b.kind == 5.0 && w.relays < 3.0) {
+                    shoot(mut w, b.p, b.axis.add(b.axis.side().mul(0.26)).unit(), speed, 1.0)
+                    shoot(mut w, b.p, b.axis.sub(b.axis.side().mul(0.26)).unit(), speed, 1.0)
+                }
+            }
+        }
+        if b.p.dist(w.tug.p) < b.r + w.tug.r - 2.0 {
+            hurt(mut w, b.p)
+            if b.kind < 4.0 || b.kind == 6.0 {
+                b.v = axis.mul(-255.0)
+                b.mode = 0.0
+                b.time = 2.4
+            }
+        }
+        w.enemies[i] = b
+    }
+}
+
+priv fn projectiles(mut w: World, dt: f64) {
+    w.wireTime = (w.wireTime - dt).max(0.0)
+    for i in 0..56 {
+        let b = w.shots[i]
+        if b.kind == 0.0 { continue }
+        b.time = b.time - dt
+        b.v = b.v.add(gravity(w, b.p).mul(0.45 * dt))
+        b.p = b.p.add(b.v.mul(dt))
+        if b.time < 0.0 || b.p.x < -12.0 || b.p.y < -12.0 || b.p.x > w.size.x + 12.0 || b.p.y > w.size.y + 12.0 {
+            w.shots[i] = Body {}
+            continue
+        }
+        if b.kind == 1.0 {
+            if w.barge.mode == 1.0 && w.barge.p.dist(b.p) < 30.0 {
+                w.barge.v = w.barge.v.add(b.v.mul(0.42))
+                w.barge.flash = 0.20
+                disrupt(mut w, b.p, b.v, 5.0)
+                b.kind = 0.0
+            }
+            if w.profile.wire > 0.0 && w.held >= 0.0 && w.wireTime <= 0.0 && b.kind > 0.0 {
+                let cable = w.wrecks[w.held.to_u64()].p.sub(w.tug.p)
+                let offset = b.p.sub(w.tug.p)
+                let along = offset.dot(cable.unit())
+                if along > 0.0 && along < cable.mag() && offset.cross(cable.unit()).abs() < 8.0 + w.profile.wire * 3.0 {
+                    disrupt(mut w, b.p, b.v, 1.0)
+                    w.wireTime = 2.3 - w.profile.wire * 0.5
+                    b.kind = 0.0
+                }
+            }
+            for j in 0..7 {
+                if b.kind == 0.0 { break }
+                let rock = w.wrecks[j]
+                if rock.mode > 0.0 && b.p.dist(rock.p) < rock.r + 12.0 {
+                    disrupt(mut w, b.p, b.v, 1.0)
+                    b.kind = 0.0
+                    break
+                }
+            }
+            if b.kind > 0.0 && b.p.dist(w.tug.p) < w.tug.r + 5.0 {
+                hurt(mut w, b.p)
+                b.kind = 0.0
+            }
+        } else {
+            for j in 0..14 {
+                let foe = w.enemies[j]
+                if foe.kind > 0.0 && foe.kind != 5.0 && b.p.dist(foe.p) <= foe.r + 9.0 {
+                    hit(mut w, j, 1.0, b.v)
+                    b.kind = 0.0
+                    break
+                }
+            }
+        }
+        w.shots[i] = b
+    }
+}
+
+priv fn scrap(mut w: World, dt: f64) {
+    for i in 0..7 {
+        let b = w.wrecks[i]
+        if b.kind == 0.0 {
+            b.time = b.time - dt
+            w.wrecks[i] = b
+            if b.time <= 0.0 {
+                let angle = random(mut w) * std.f64.TAU
+                let p = w.tug.p.add(dir(angle).mul(142.0 + i.to_f64() * 18.0))
+                let pos = v(p.x.clamp(48.0, w.size.x - 48.0), p.y.clamp(48.0, w.size.y - 48.0))
+                wreck(mut w, i, pos)
+                emit(mut w, 16.0, pos, V {}, 0.0)
+            }
+            continue
+        }
+        if b.mode != 1.0 {
+            b.flash = (b.flash - dt).max(0.0)
+            let influence = if b.mode == 2.0 { 1.0 } else { 0.38 }
+            b.v = b.v.add(gravity(w, b.p).mul(influence * dt))
+            if b.mode == 0.0 { b.v = b.v.limit(91.0) }
+            b.p = b.p.add(b.v.mul(dt))
+            b.a = b.a + b.spin * dt
+            if b.mode == 0.0 {
+                edge(mut b, w.size, 26.0, 0.96)
+                if b.p.dist(w.tug.p) < 51.0 {
+                    let away = b.p.sub(w.tug.p).unit()
+                    b.v = away.mul(49.0)
+                    b.p = w.tug.p.add(away.mul(51.0))
+                }
+            } else {
+                b.time = b.time - dt
+                if b.time < 0.0 || b.p.x < -24.0 || b.p.y < -24.0 || b.p.x > w.size.x + 24.0 || b.p.y > w.size.y + 24.0 {
+                    w.wrecks[i] = Body { time: 1.18 }
+                    continue
+                }
+            }
+        }
+        if b.mode > 0.0 && b.flash <= 0.0 && (b.mode == 2.0 || (w.hooked > 0.12 && b.v.mag() > 124.0)) {
+            for j in 0..14 {
+                let foe = w.enemies[j]
+                if foe.kind == 0.0 || b.p.dist(foe.p) > b.r + foe.r + 3.0 * w.assist { continue }
+                let blow = if b.mode == 2.0 { b.heat } else if b.v.mag() > 385.0 { 2.0 } else { 1.0 }
+                hit(mut w, j, blow, b.v)
+                if b.mode == 1.0 {
+                    b.flash = 0.36
+                    b.v = b.v.mul(-0.46)
+                    w.winding = -w.winding
+                } else if b.heat == 2.0 {
+                    b.heat = 1.0
+                    b.flash = 0.07
+                    b.v = b.v.mul(0.86)
+                } else { b = Body { time: 0.92 } }
+                break
+            }
+        }
+        if b.mode > 0.0 && (b.mode == 2.0 || w.hooked > 0.14) {
+            collideFixture(mut w, mut b)
+        }
+        if w.layout == 7.0 && w.relays > 0.0 && b.mode == 2.0 && b.p.dist(w.bridge) < 87.0 {
+            // The ark has an ablative shield. Striking it discharges the
+            // wreck and wakes a counter-pulse. No cabin is a valid target.
+            let axis = w.tug.p.sub(w.bridge).unit()
+            shoot(mut w, w.bridge, axis, 285.0, 1.0)
+            emit(mut w, 18.0, b.p, axis, 0.0)
+            b = Body { time: 1.1 }
+        }
+        w.wrecks[i] = b
+    }
+}

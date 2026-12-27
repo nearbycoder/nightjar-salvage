@@ -1,0 +1,121 @@
+namespace nightjar
+
+test "quarter wave, orthogonality and field symmetry" {
+    assert sine(0.0).abs() < 0.0001
+    assert (sine(1.57079632) - 1.0).abs() < 0.0001
+    let a = v(8.0, -3.0)
+    assert a.dot(a.side()) == 0.0
+    let w = World {}
+    well(mut w, 0, 0.5, 0.5, 1.0)
+    let l = gravity(w, v(330.0, 324.0))
+    let r = gravity(w, v(750.0, 324.0))
+    assert l.x > 0.0 && (l.x + r.x).abs() < 0.0001
+}
+
+test "powered reel exchanges momentum and respects thrust input" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    action(mut w, 1, 0, 0.0, 0.0)
+    assert w.held == 0.0
+    let m = 0.115 * w.wrecks[0].hp
+    let p = w.tug.v.add(w.wrecks[0].v.mul(m))
+    tow(mut w, 1.0 / 120.0)
+    assert p.dist(w.tug.v.add(w.wrecks[0].v.mul(m))) < 0.0001
+    for i in 0..72 { tick(mut w, 0.0, 0.0, 0, 0.0, 0.0, 0) }
+    assert w.power > 0.5
+    let before = w.tug.v
+    let direction = w.launch
+    action(mut w, 2, 0, 0.0, 0.0)
+    assert w.held < 0.0
+    assert w.tug.v.sub(before).dot(direction) < 0.0
+    assert w.wrecks[0].mode == 2.0
+    action(mut w, 1, 0, 0.0, 0.0)
+    assert w.held < 0.0
+}
+
+test "a held load absorbs pressure and charges the next release" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    action(mut w, 1, 0, 0.0, 0.0)
+    w.pulse = Body { kind: 1.0, hp: 1.0, mode: 1.0, r: 160.0, p: w.tug.p.add(v(167.0, 0.0)) }
+    surge(mut w, 1.0 / 120.0)
+    assert w.blocks == 1.0
+    action(mut w, 2, 0, 0.0, 0.0)
+    assert w.wrecks[0].heat == 2.0
+}
+
+test "bank only once then print only what is affordable" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    assert choose(mut w, 1) == 0
+    w.module = 1.0
+    dock(mut w)
+    assert w.phase == 3.0
+    assert choose(mut w, 2) == 1
+    assert w.profile.skiffs == 1.0
+    assert choose(mut w, 1) == 0
+    assert choose(mut w, 11) == 0
+    w.profile.alloy = 6.0
+    assert choose(mut w, 11) == 1
+    assert w.profile.alloy == 0.0
+    assert choose(mut w, 10) == 1
+    assert choose(mut w, 11) == 1
+    assert choose(mut w, 3) == 1
+    assert w.profile.job == 2.0 && w.towCount == 1.0
+}
+
+test "drifting cargo can expire but a lifeboat persists" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    drop(mut w, 1.0, v(812.0, 260.0), V {}, 0.004)
+    drop(mut w, 3.0, v(828.0, 190.0), V {}, 0.004)
+    moveDrops(mut w, 0.01)
+    assert w.module == -1.0
+    assert w.drops[0].kind == 0.0 && w.drops[1].kind == 3.0
+}
+
+test "the bridge remains locked until the last relay, then requires a transmission" {
+    let w = World {}
+    depart(mut w, Profile { stage: 7.0 })
+    assert w.relays == 3.0
+    w.tug.p = w.bridge
+    objectives(mut w, 1.0)
+    assert w.upload == 0.0
+    for i in 0..3 { hit(mut w, i, 4.0, V {}) }
+    assert w.relays == 0.0 && w.left == 0.0
+    assert w.barge.kind == 1.0 && w.gateCount == 2.0
+    objectives(mut w, 1.0)
+    assert w.upload == 0.0
+    w.gate = 2.0
+    w.barge.mode = 2.0
+    objectives(mut w, 1.0)
+    assert w.upload > 0.0 && w.phase == 1.0
+    objectives(mut w, 3.0)
+    assert w.phase == 6.0 && w.profile.clears == 1.0
+    assert choose(mut w, 5) == 1
+    assert w.profile.contract == 1.0
+}
+
+test "changing orientation twice restores world coordinates" {
+    let w = World {}
+    begin(mut w, 1080.0, 648.0, 1.0)
+    let start = w.tug.p
+    resize(mut w, 620.0, 1000.0)
+    assert w.tug.p.y > 700.0
+    resize(mut w, 1080.0, 648.0)
+    assert start.dist(w.tug.p) < 0.001
+}
+
+test "a hull loss discards unbanked cargo and retries from the same sector" {
+    let w = World {}
+    depart(mut w, Profile { stage: 4.0, magnet: 1.0, alloy: 4.0 })
+    w.salvage = 20.0
+    for i in 0..5 {
+        w.invuln = 0.0
+        hurt(mut w, v(80.0, 92.0))
+    }
+    assert w.phase == 5.0
+    assert choose(mut w, 4) == 1
+    assert w.layout == 4.0 && w.profile.alloy == 4.0 && w.magnet > 100.0
+    assert w.salvage == 0.0 && w.tug.hp == w.maxHull
+}

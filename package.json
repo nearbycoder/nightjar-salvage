@@ -1,0 +1,9 @@
+{
+  "name": "nightjar-salvage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/flight.mjs"
+  },
+  "license": "MIT"
+}

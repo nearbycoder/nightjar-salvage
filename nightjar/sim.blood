@@ -1,0 +1,90 @@
+namespace nightjar
+
+// The client schedules fixed ticks and passes only normalized controls.
+// Assist mode and the powered winch slow local time without changing impulses.
+@export("nj_tick")
+pub fn tick(mut w: World, dx: f64, dy: f64, mode: i32, ax: f64, ay: f64, braking: i32) {
+    if w.phase != 1.0 && w.phase != 2.0 { return }
+    let scale = if w.assist == 2.0 { 0.83 } else { 1.0 }
+    let aimTime = if w.held < 0.0 { 1.0 } else if w.assist == 2.0 { 0.61 } else if w.assist == 1.0 { 0.82 } else { 1.0 }
+    let dt = scale * aimTime / 120.0
+    w.time = w.time + dt
+    w.cooldown = (w.cooldown - dt).max(0.0)
+    w.streakTime = (w.streakTime - dt).max(0.0)
+    w.invuln = (w.invuln - dt).max(0.0)
+    if w.streakTime <= 0.0 { w.streak = 0.0 }
+    fly(mut w, v(dx, dy), braking > 0, dt)
+    tow(mut w, dt)
+    scrap(mut w, dt)
+    if w.phase == 1.0 {
+        haul(mut w, dt)
+        obstacles(mut w, dt)
+        surge(mut w, dt)
+        opposition(mut w, dt)
+        projectiles(mut w, dt)
+    }
+    if w.phase == 5.0 { return }
+    accompany(mut w, dt)
+    moveDrops(mut w, dt)
+    objectives(mut w, dt)
+    sight(mut w, mode, v(ax, ay))
+}
+
+// Sample the same field at 30 Hz. This path is a forecast, not a hit test.
+@export("nj_plot")
+pub fn plot(w: World, mut coords: [f64]) -> i32 {
+    if w.held < 0.0 || coords.len() < 80 { return 0 }
+    let pos = w.wrecks[w.held.to_u64()].p
+    let velocity = w.launch
+    for i in 0..40 {
+        velocity = velocity.add(gravity(w, pos).mul(1.0 / 30.0))
+        pos = pos.add(velocity.mul(1.0 / 30.0))
+        coords[2 * i] = pos.x
+        coords[2 * i + 1] = pos.y
+        if pos.x < 0.0 || pos.x > w.size.x || pos.y < 0.0 || pos.y > w.size.y { return i.to_i32() + 1 }
+    }
+    40
+}
+
+priv fn turn(p: V, rotation: f64) -> V {
+    if rotation > 0.0 { p.side() } else if rotation < 0.0 { p.side().mul(-1.0) } else { p }
+}
+priv fn place(p: V, from: V, to: V, rotation: f64) -> V {
+    let unit = v(p.x / from.x - 0.5, p.y / from.y - 0.5)
+    let pos = turn(unit, rotation)
+    v((pos.x + 0.5) * to.x, (pos.y + 0.5) * to.y)
+}
+priv fn resizeBody(mut b: Body, from: V, to: V, rotation: f64) {
+    b.p = place(b.p, from, to, rotation)
+    b.v = turn(b.v, rotation)
+    b.axis = turn(b.axis, rotation)
+    b.a = b.a + rotation * std.f64.HALF_PI
+}
+
+// Rotate formations about the field centre on phone orientation changes.
+// Absolute screen-space input is recalculated by the host after the resize.
+@export("nj_resize")
+pub fn resize(mut w: World, width: f64, height: f64) {
+    let before = w.size
+    let bounds = v(width.clamp(480.0, 1600.0), height.clamp(480.0, 1600.0))
+    if before.dist(bounds) < 0.1 { return }
+    let landscape = before.x >= before.y
+    let wide = bounds.x >= bounds.y
+    let rotation = if wide == landscape { 0.0 } else if wide { 1.0 } else { -1.0 }
+    resizeBody(mut w.tug, before, bounds, rotation)
+    resizeBody(mut w.pulse, before, bounds, rotation)
+    resizeBody(mut w.barge, before, bounds, rotation)
+    for b in mut w.fixtures { resizeBody(mut b, before, bounds, rotation) }
+    for b in mut w.wrecks { resizeBody(mut b, before, bounds, rotation) }
+    for b in mut w.enemies { resizeBody(mut b, before, bounds, rotation) }
+    for b in mut w.gates { resizeBody(mut b, before, bounds, rotation) }
+    for b in mut w.wells { resizeBody(mut b, before, bounds, rotation) }
+    for b in mut w.shots { resizeBody(mut b, before, bounds, rotation) }
+    for b in mut w.fleet { resizeBody(mut b, before, bounds, rotation) }
+    for b in mut w.drops { resizeBody(mut b, before, bounds, rotation) }
+    w.aim = turn(w.aim, rotation)
+    w.course = place(w.course, before, bounds, rotation)
+    w.target = place(w.target, before, bounds, rotation)
+    w.bridge = place(w.bridge, before, bounds, rotation)
+    w.size = bounds
+}

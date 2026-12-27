@@ -1,0 +1,242 @@
+namespace nightjar
+
+priv fn sectorFor(job: f64) -> f64 {
+    if job <= 2.0 { 1.0 } else if job <= 4.0 { 2.0 } else if job <= 6.0 { 3.0 }
+    else if job <= 8.0 { 4.0 } else if job <= 11.0 { 5.0 } else if job <= 14.0 { 6.0 } else { 7.0 }
+}
+
+// Fixtures have distinct hit rules. Yellow fuse kegs pass an impulse to their
+// neighbours. Orange clamps detonate, green sockets conduct only a hot load,
+// and an active red spindle sweeps two opposed danger strips.
+priv fn fixture(mut w: World, kind: f64, x: f64, y: f64, spin: f64) {
+    for i in 0..18 {
+        if w.fixtures[i].kind != 0.0 { continue }
+        let a = i.to_f64() * 0.63 + if w.size.x >= w.size.y { 0.0 } else { -std.f64.HALF_PI }
+        let pos = point(w, x, y)
+        w.fixtures[i] = Body { kind, p: pos, axis: dir(a), a, spin,
+            r: if kind == 1.0 { 14.0 } else { 23.0 }, time: 2.8 + (i % 3).to_f64() }
+        if kind > 1.0 { w.seals = w.seals + 1.0 }
+        return
+    }
+}
+priv fn fuseLine(mut w: World, a: V, b: V) {
+    let delta = b.sub(a)
+    let d = point(w, a.x, a.y).dist(point(w, b.x, b.y))
+    let n = (d / 118.0).min(5.0).to_u64() + 1
+    for i in 0..n {
+        let pos = a.add(delta.mul(i.to_f64() / n.to_f64()))
+        fixture(mut w, 1.0, pos.x, pos.y, 0.0)
+    }
+    fixture(mut w, 2.0, b.x, b.y, 0.0)
+}
+priv fn transport(mut w: World, x: f64, y: f64) {
+    w.barge = Body { kind: 1.0, p: point(w, x, y), r: 24.0, axis: w.tug.axis }
+}
+
+priv fn assignment(mut w: World) {
+    let j = w.profile.job
+    if w.profile.contract > 0.0 {
+        let cycle = w.profile.contract.rem_euclid(6.0)
+        if cycle == 0.0 || cycle == 2.0 {
+            transport(mut w, 0.37, 0.62)
+            if w.gateCount == 0.0 {
+                gate(mut w, 0.61, 0.24)
+                gate(mut w, 0.84, 0.68)
+            }
+        }
+        if cycle == 1.0 || cycle == 5.0 { fixture(mut w, 4.0, 0.56, 0.46, 0.52) }
+        if cycle == 3.0 || cycle == 5.0 { fixture(mut w, 3.0, 0.38, 0.32, 0.0) }
+        if cycle == 4.0 || cycle == 0.0 { fuseLine(mut w, v(0.36, 0.33), v(0.76, 0.55)) }
+        return
+    }
+    if j == 2.0 {
+        w.part = 2.0
+        w.waves = 2.0
+        fuseLine(mut w, v(0.40, 0.32), v(0.80, 0.18))
+        fuseLine(mut w, v(0.50, 0.62), v(0.74, 0.83))
+    } else if j == 3.0 {
+        w.part = 3.0
+        fixture(mut w, 2.0, 0.53, 0.25, 0.0)
+        fixture(mut w, 2.0, 0.71, 0.24, 0.0)
+    } else if j == 4.0 {
+        w.part = 4.0
+        transport(mut w, 0.36, 0.67)
+        gate(mut w, 0.55, 0.30)
+        gate(mut w, 0.82, 0.76)
+    } else if j == 5.0 {
+        w.part = 3.0
+        fixture(mut w, 3.0, 0.36, 0.28, 0.0)
+        fixture(mut w, 3.0, 0.69, 0.75, 0.0)
+    } else if j == 6.0 {
+        w.part = 1.0
+        transport(mut w, 0.30, 0.74)
+        gate(mut w, 0.68, 0.61)
+        gate(mut w, 0.51, 0.18)
+        fuseLine(mut w, v(0.34, 0.36), v(0.74, 0.21))
+        pilot(mut w, 0.81, 0.51)
+    } else if j == 7.0 {
+        w.part = 2.0
+        fixture(mut w, 4.0, 0.49, 0.42, 0.53)
+        fixture(mut w, 4.0, 0.76, 0.74, -0.41)
+    } else if j == 8.0 {
+        w.part = 4.0
+        fixture(mut w, 4.0, 0.46, 0.64, -0.7)
+        fixture(mut w, 4.0, 0.80, 0.36, 0.61)
+        fixture(mut w, 3.0, 0.62, 0.22, 0.0)
+        gate(mut w, 0.49, 0.24)
+        gate(mut w, 0.68, 0.82)
+    } else if j == 9.0 {
+        w.part = 1.0
+        fuseLine(mut w, v(0.30, 0.32), v(0.63, 0.14))
+        fuseLine(mut w, v(0.28, 0.72), v(0.63, 0.56))
+        fuseLine(mut w, v(0.77, 0.24), v(0.88, 0.82))
+    } else if j == 10.0 {
+        w.part = 2.0
+        transport(mut w, 0.18, 0.78)
+        fixture(mut w, 4.0, 0.70, 0.51, 0.61)
+        gate(mut w, 0.50, 0.73)
+        gate(mut w, 0.67, 0.18)
+        gate(mut w, 0.87, 0.61)
+    } else if j == 11.0 {
+        w.part = 4.0
+        fixture(mut w, 3.0, 0.46, 0.52, 0.0)
+        fixture(mut w, 3.0, 0.79, 0.20, 0.0)
+        fixture(mut w, 3.0, 0.79, 0.80, 0.0)
+        pilot(mut w, 0.22, 0.63)
+    } else if j == 12.0 {
+        w.part = 3.0
+        fixture(mut w, 4.0, 0.54, 0.65, -0.51)
+        fixture(mut w, 4.0, 0.75, 0.48, 0.62)
+    } else if j == 13.0 {
+        w.part = 4.0
+        fuseLine(mut w, v(0.29, 0.21), v(0.59, 0.17))
+        fuseLine(mut w, v(0.34, 0.75), v(0.74, 0.78))
+        fixture(mut w, 3.0, 0.81, 0.52, 0.0)
+        fixture(mut w, 3.0, 0.52, 0.33, 0.0)
+        w.pulse = Body { kind: 1.0, p: w.wells[0].p, time: 3.6 }
+    } else if j == 14.0 {
+        w.part = 2.0
+        transport(mut w, 0.20, 0.65)
+        fixture(mut w, 4.0, 0.42, 0.50, 0.58)
+        fixture(mut w, 4.0, 0.75, 0.51, -0.53)
+        w.pulse = Body { kind: 1.0, p: w.wells[0].p, time: 5.8 }
+    }
+}
+
+// The tow bridle is independent of the offensive winch. It can pull but not
+// push. The loaded ferry has mass and catches up when the tug brakes.
+priv fn haul(mut w: World, dt: f64) {
+    if w.barge.kind == 0.0 { return }
+    let b = w.barge
+    let delta = w.tug.p.sub(b.p)
+    let d = delta.mag()
+    let axis = delta.unit()
+    let rank = w.profile.bridle
+    b.flash = (b.flash - dt).max(0.0)
+    if b.mode == 0.0 && d < 67.0 + rank * 14.0 {
+        b.mode = 1.0
+        w.score = w.score + 500.0
+        emit(mut w, 24.0, b.p, w.tug.p, 1.0)
+    }
+    if b.mode == 1.0 {
+        let extension = (d - (72.0 - rank * 5.0)).max(0.0)
+        let pull = (extension * 35.0 + w.tug.v.sub(b.v).dot(axis) * 6.0).clamp(0.0, 1960.0)
+        if d > 51.0 {
+            let impulse = axis.mul(pull * dt)
+            b.v = b.v.add(impulse)
+            w.tug.v = w.tug.v.sub(impulse.mul(0.18 - 0.025 * rank))
+        }
+        b.v = b.v.add(gravity(w, b.p).mul(dt * 0.44)).mul(1.0 - 1.2 * dt).limit(454.0)
+        b.p = b.p.add(b.v.mul(dt))
+        b.axis = axis
+        edge(mut b, w.size, 26.0, 0.38)
+        if w.gate >= w.gateCount {
+            b.mode = 2.0
+            w.score = w.score + 1600.0
+            emit(mut w, 24.0, b.p, w.tug.p, 2.0)
+        }
+    } else if b.mode == 2.0 {
+        b.v = b.v.mul(1.0 - dt * 2.8)
+        b.p = b.p.add(b.v.mul(dt))
+    }
+    w.barge = b
+}
+
+priv fn breakLink(mut w: World, index: u64, impact: V) {
+    let b = w.fixtures[index]
+    if b.kind == 0.0 { return }
+    w.fixtures[index] = Body {}
+    if w.selected == index.to_f64() + 14.0 { w.selected = -1.0 }
+    if b.kind > 1.0 { w.seals = w.seals - 1.0 }
+    if b.kind == 3.0 { w.chargeHits = w.chargeHits + 1.0 }
+    w.chainHits = if w.chainClock > 0.0 { w.chainHits + 1.0 } else { 1.0 }
+    w.bestChain = w.bestChain.max(w.chainHits)
+    w.chainClock = 0.47
+    w.score = w.score + 125.0 * w.chainHits
+    emit(mut w, 22.0, b.p, impact, b.kind)
+    if b.kind >= 3.0 { return }
+    w.fuseHits = w.fuseHits + 1.0
+    let radius = 146.0 + w.profile.nova * 9.0
+    for j in 0..18 {
+        let other = w.fixtures[j]
+        if other.kind > 0.0 && other.kind < 3.0 && other.heat == 0.0 && other.p.dist(b.p) <= radius {
+            w.fixtures[j].heat = 0.11
+        }
+    }
+    for j in 0..14 {
+        let foe = w.enemies[j]
+        if foe.kind > 0.0 && foe.p.dist(b.p) < radius + foe.r {
+            hit(mut w, j, 1.0, foe.p.sub(b.p).unit().mul(570.0))
+        }
+    }
+    let away = w.tug.p.sub(b.p)
+    if away.mag() < radius {
+        w.tug.v = w.tug.v.add(away.unit().mul(162.0))
+        if away.mag() < 63.0 { hurt(mut w, b.p) }
+    }
+}
+
+priv fn obstacles(mut w: World, dt: f64) {
+    w.chainClock = (w.chainClock - dt).max(0.0)
+    for i in 0..18 {
+        let b = w.fixtures[i]
+        if b.kind == 0.0 { continue }
+        let delta = w.tug.p.sub(b.p)
+        b.flash = (b.flash - dt).max(0.0)
+        if b.heat > 0.0 {
+            b.heat = b.heat - dt
+            if b.heat <= 0.0 { breakLink(mut w, i, V {})
+                continue }
+        }
+        if b.kind == 4.0 {
+            b.a = b.a + b.spin * dt
+            b.axis = dir(b.a)
+            b.time = b.time - dt
+            if b.time <= 0.0 {
+                b.mode = 1.0 - b.mode
+                b.time = if b.mode == 1.0 { 2.4 } else { 2.1 }
+            }
+            if b.mode == 1.0 && delta.cross(b.axis).abs() < 16.0 && delta.mag() < 209.0 {
+                hurt(mut w, b.p)
+            }
+        }
+        if b.kind == 1.0 && delta.mag() < 40.0 && b.heat == 0.0 { b.heat = 0.15 }
+        w.fixtures[i] = b
+    }
+}
+
+priv fn collideFixture(mut w: World, mut b: Body) {
+    for j in 0..18 {
+        let device = w.fixtures[j]
+        if device.kind == 0.0 || b.p.dist(device.p) > b.r + device.r + 3.0 { continue }
+        if device.kind == 3.0 && b.heat < 2.0 && (b.mode == 2.0 || w.hot < 1.0) {
+            if device.flash <= 0.0 { emit(mut w, 23.0, device.p, b.v, 0.0) }
+            w.fixtures[j].flash = 0.6
+            if b.mode == 2.0 { b = Body { time: 0.74 } }
+            return
+        }
+        breakLink(mut w, j, b.v)
+        if b.mode == 2.0 && b.heat < 2.0 { b = Body { time: 0.74 } }
+        return
+    }
+}

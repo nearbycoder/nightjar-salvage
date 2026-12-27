@@ -1,0 +1,214 @@
+namespace nightjar
+
+// Every persistent value is a double. The host can snapshot the C layout in
+// one pass and never owns a pointer into a Blood allocation inside this state.
+@repr(C) @derive(Copy)
+pub struct V {
+    x: f64 = 0.0
+    y: f64 = 0.0
+}
+
+@repr(C) @derive(Copy)
+pub struct Body {
+    p: V = V {}
+    v: V = V {}
+    axis: V = V { x: 1.0 }
+    kind: f64 = 0.0
+    hp: f64 = 0.0
+    r: f64 = 0.0
+    a: f64 = 0.0
+    spin: f64 = 0.0
+    time: f64 = 0.0
+    mode: f64 = 0.0
+    flash: f64 = 0.0
+    heat: f64 = 0.0
+    serial: f64 = 0.0
+}
+
+@repr(C) @derive(Copy)
+pub struct Profile {
+    stage: f64 = 1.0
+    job: f64 = 1.0
+    frontier: f64 = 1.0
+    patches: f64 = 0.0
+    orders: f64 = 0.0
+    workshop: f64 = 0.0
+    forged: f64 = 0.0
+    nova: f64 = 0.0
+    wire: f64 = 0.0
+    bridle: f64 = 0.0
+    refinery: f64 = 0.0
+    contract: f64 = 0.0
+    record: f64 = 0.0
+    clears: f64 = 0.0
+    alloy: f64 = 0.0
+    saved: f64 = 0.0
+    destroyed: f64 = 0.0
+    best: f64 = 0.0
+    hull: f64 = 0.0
+    swift: f64 = 0.0
+    heavy: f64 = 0.0
+    magnet: f64 = 0.0
+    shell: f64 = 0.0
+    clutch: f64 = 0.0
+    motor: f64 = 0.0
+    skiffs: f64 = 0.0
+    medics: f64 = 0.0
+    screens: f64 = 0.0
+    lances: f64 = 0.0
+    runs: f64 = 0.0
+    routeScore: f64 = 0.0
+    chain: f64 = 0.0
+    routeTime: f64 = 0.0
+    routeSaved: f64 = 0.0
+}
+
+@repr(C) @derive(Copy)
+pub struct Event {
+    id: f64 = 0.0
+    kind: f64 = 0.0
+    p: V = V {}
+    v: V = V {}
+    amount: f64 = 0.0
+}
+
+@repr(C)
+pub struct World {
+    profile: Profile = Profile {}
+    tug: Body = Body {}
+    pulse: Body = Body {}
+    barge: Body = Body {}
+    fixtures: [Body; 18] = [Body {}; 18]
+    wrecks: [Body; 7] = [Body {}; 7]
+    enemies: [Body; 14] = [Body {}; 14]
+    shots: [Body; 56] = [Body {}; 56]
+    drops: [Body; 22] = [Body {}; 22]
+    fleet: [Body; 12] = [Body {}; 12]
+    wells: [Body; 3] = [Body {}; 3]
+    gates: [Body; 4] = [Body {}; 4]
+    events: [Event; 32] = [Event {}; 32]
+    size: V = V { x: 1080.0, y: 648.0 }
+    aim: V = V { x: 1.0 }
+    course: V = V {}
+    target: V = V {}
+    launch: V = V {}
+    bridge: V = V {}
+    phase: f64 = 0.0
+    seed: f64 = 1.0
+    sequence: f64 = 0.0
+    time: f64 = 0.0
+    assist: f64 = 1.0
+    pressure: f64 = 1.0
+    layout: f64 = 1.0
+    modifier: f64 = 0.0
+    wave: f64 = 0.0
+    waves: f64 = 0.0
+    nextWave: f64 = 0.0
+    left: f64 = 0.0
+    goal: f64 = 0.0
+    pilots: f64 = 0.0
+    needed: f64 = 0.0
+    gate: f64 = 0.0
+    gateCount: f64 = 0.0
+    gateCharge: f64 = 0.0
+    relays: f64 = 0.0
+    upload: f64 = 0.0
+    maxHull: f64 = 0.0
+    invuln: f64 = 0.0
+    thrust: f64 = 0.0
+    auto: f64 = 0.0
+    selected: f64 = -1.0
+    locked: f64 = -1.0
+    held: f64 = -1.0
+    hooked: f64 = 0.0
+    cable: f64 = 0.0
+    winding: f64 = 1.0
+    cooldown: f64 = 0.0
+    power: f64 = 0.0
+    hot: f64 = 0.0
+    lean: f64 = 0.0
+    magnet: f64 = 0.0
+    module: f64 = 0.0
+    part: f64 = 0.0
+    salvage: f64 = 0.0
+    kills: f64 = 0.0
+    streak: f64 = 0.0
+    streakTime: f64 = 0.0
+    hotHits: f64 = 0.0
+    score: f64 = 0.0
+    clock: f64 = 0.0
+    combo: f64 = 0.0
+    towCount: f64 = 0.0
+    throws: f64 = 0.0
+    blocks: f64 = 0.0
+    autoLoot: f64 = 0.0
+    fired: f64 = 0.0
+    manual: f64 = 0.0
+    seals: f64 = 0.0
+    fuseHits: f64 = 0.0
+    linked: f64 = 0.0
+    chainHits: f64 = 0.0
+    chainClock: f64 = 0.0
+    bestChain: f64 = 0.0
+    hits: f64 = 0.0
+    wireTime: f64 = 0.0
+    chargeHits: f64 = 0.0
+    patch: f64 = 0.0
+    printed: f64 = 0.0
+    grounded: f64 = 0.0
+    streakBest: f64 = 0.0
+}
+
+priv fn v(x: f64, y: f64) -> V { V { x, y } }
+pub fn V.add(a: V, b: V) -> V { v(a.x + b.x, a.y + b.y) }
+pub fn V.sub(a: V, b: V) -> V { v(a.x - b.x, a.y - b.y) }
+pub fn V.mul(a: V, k: f64) -> V { v(a.x * k, a.y * k) }
+pub fn V.dot(a: V, b: V) -> f64 { a.x * b.x + a.y * b.y }
+pub fn V.cross(a: V, b: V) -> f64 { a.x * b.y - a.y * b.x }
+pub fn V.side(a: V) -> V { v(-a.y, a.x) }
+pub fn V.mag(a: V) -> f64 { a.dot(a).sqrt() }
+pub fn V.unit(a: V) -> V {
+    let d = a.mag()
+    if d < 0.00001 { return v(1.0, 0.0) }
+    a.mul(1.0 / d)
+}
+pub fn V.limit(a: V, top: f64) -> V {
+    let d = a.mag()
+    if d > top { return a.mul(top / d) }
+    a
+}
+pub fn V.dist(a: V, b: V) -> f64 { a.sub(b).mag() }
+
+// Wrap to a quarter wave before evaluating. No platform maths imports are
+// needed on wasm32-unknown-unknown.
+priv fn sine(a: f64) -> f64 {
+    let x = (a + std.f64.PI).rem_euclid(std.f64.TAU) - std.f64.PI
+    if x > std.f64.HALF_PI { x = std.f64.PI - x }
+    if x < -std.f64.HALF_PI { x = -std.f64.PI - x }
+    let z = x * x
+    x * (1.0 + z * (-0.16666666 + z * (0.008333331 + z * (-0.000198409 + z * 0.0000027526))))
+}
+priv fn dir(a: f64) -> V { v(sine(a + std.f64.HALF_PI), sine(a)) }
+priv fn random(mut w: World) -> f64 {
+    w.seed = (w.seed * 48271.0).rem_euclid(2147483647.0)
+    w.seed / 2147483647.0
+}
+priv fn point(w: World, x: f64, y: f64) -> V {
+    if w.size.x >= w.size.y { v(x * w.size.x, y * w.size.y) }
+    else { v(y * w.size.x, (1.0 - x) * w.size.y) }
+}
+priv fn edge(mut b: Body, size: V, margin: f64, bounce: f64) {
+    if b.p.x < margin { b.p.x = margin
+        b.v.x = b.v.x.abs() * bounce }
+    if b.p.y < margin { b.p.y = margin
+        b.v.y = b.v.y.abs() * bounce }
+    if b.p.x > size.x - margin { b.p.x = size.x - margin
+        b.v.x = -b.v.x.abs() * bounce }
+    if b.p.y > size.y - margin { b.p.y = size.y - margin
+        b.v.y = -b.v.y.abs() * bounce }
+}
+priv fn emit(mut w: World, kind: f64, pos: V, speed: V, amount: f64) {
+    w.sequence = w.sequence + 1.0
+    let index = w.sequence.to_u64() % 32
+    w.events[index] = Event { id: w.sequence, kind, p: pos, v: speed, amount }
+}

@@ -1,0 +1,242 @@
+namespace nightjar
+
+// A cutter, a ram, a plated gunship, a rail battery and a command relay.
+priv fn enemy(mut w: World, kind: f64, x: f64, y: f64, timer: f64) {
+    for i in 0..14 {
+        if w.enemies[i].kind == 0.0 {
+            let pos = point(w, x, y)
+            let hp = if kind == 5.0 { 4.0 } else if kind == 6.0 { 3.0 } else if kind >= 3.0 { 2.0 } else { 1.0 }
+            let radius = if kind == 2.0 { 17.0 } else if kind >= 3.0 { 27.0 } else { 21.0 }
+            let face = w.tug.p.sub(pos).unit()
+            let spin = if i % 2 == 0 { 1.0 } else { -1.0 }
+            w.enemies[i] = Body { kind, p: pos, hp, axis: face, r: radius,
+                time: if w.layout == 1.0 { timer } else { 0.25 + timer * 0.70 }, spin, serial: w.sequence + i.to_f64() + 1.0 }
+            w.left = w.left + 1.0
+            if kind == 5.0 { w.relays = w.relays + 1.0 }
+            if w.time > 0.0 { emit(mut w, 16.0, pos, V {}, kind) }
+            return
+        }
+    }
+}
+
+priv fn well(mut w: World, i: u64, x: f64, y: f64, strength: f64) {
+    w.wells[i] = Body { p: point(w, x, y), r: 33.0, kind: 1.0, hp: strength }
+}
+
+priv fn gate(mut w: World, x: f64, y: f64) {
+    let i = w.gateCount.to_u64()
+    w.gates[i] = Body { p: point(w, x, y), r: 53.0, kind: 1.0 }
+    w.gateCount = w.gateCount + 1.0
+}
+
+priv fn pilot(mut w: World, x: f64, y: f64) {
+    let pos = point(w, x, y)
+    drop(mut w, 3.0, pos, V {}, 9999.0)
+    w.needed = w.needed + 1.0
+}
+
+priv fn field(mut w: World) {
+    let n = w.layout
+    if n == 2.0 {
+        if w.profile.job != 4.0 || w.profile.contract > 0.0 { pilot(mut w, 0.62, 0.24) }
+    } else if n == 3.0 {
+        well(mut w, 0, 0.52, 0.52, 1.0)
+    } else if n == 4.0 {
+        pilot(mut w, 0.75, 0.54)
+        pilot(mut w, 0.33, 0.18)
+        well(mut w, 0, 0.36, 0.68, 0.82)
+    } else if n == 5.0 {
+        well(mut w, 0, 0.45, 0.29, 1.05)
+        well(mut w, 1, 0.64, 0.75, 1.16)
+        pilot(mut w, 0.86, 0.36)
+    } else if n == 6.0 {
+        well(mut w, 0, 0.56, 0.44, 0.9)
+        gate(mut w, 0.35, 0.28)
+        gate(mut w, 0.60, 0.78)
+        gate(mut w, 0.86, 0.36)
+    } else if n == 7.0 {
+        w.bridge = point(w, 0.66, 0.50)
+        well(mut w, 0, 0.31, 0.77, 0.65)
+    }
+    if n == 3.0 || n == 5.0 || n == 7.0 || w.modifier == 4.0 {
+        let source = if n == 7.0 { w.bridge } else if w.wells[0].kind > 0.0 { w.wells[0].p } else { point(w, 0.5, 0.5) }
+        w.pulse = Body { kind: 1.0, p: source, time: if n == 7.0 { 3.0 } else { 4.7 } }
+    }
+    if w.modifier == 2.0 {
+        well(mut w, 2, 0.46, 0.55, 1.46)
+    }
+}
+
+priv fn manifest(mut w: World) {
+    let n = w.layout
+    if w.profile.contract > 0.0 {
+        // Contracts remix the fields, opposition, approach and fire rate. The
+        // same contract can be retried with a different printed tug.
+        let count = 3 + w.profile.contract.min(9.0).to_u64() / 3
+        for i in 0..count {
+            let x = 0.52 + 0.39 * random(mut w)
+            let y = 0.13 + 0.74 * (i.to_f64() + 0.5 * random(mut w)) / count.to_f64()
+            let kind = (random(mut w) * 4.0).to_u64().to_f64() + 1.0
+            enemy(mut w, if i == 0 && w.profile.contract >= 2.0 { 6.0 } else { kind }, x, y, 2.2 + i.to_f64() * 0.71)
+        }
+        if w.modifier == 3.0 { enemy(mut w, 2.0, 0.24, 0.86, 3.0) }
+    } else if n == 1.0 && w.wave > 1.0 {
+        enemy(mut w, 1.0, 0.28, 0.78, 3.2)
+        enemy(mut w, 1.0, 0.85, 0.26, 4.5)
+    } else if n == 1.0 {
+        enemy(mut w, 1.0, 0.64, 0.42, 5.0)
+        enemy(mut w, 1.0, 0.81, 0.69, 8.0)
+    } else if n == 2.0 {
+        if w.wave == 1.0 {
+            enemy(mut w, 1.0, 0.75, 0.45, 3.6)
+            enemy(mut w, 2.0, 0.83, 0.20, 2.7)
+            enemy(mut w, 1.0, 0.56, 0.78, 5.2)
+        } else {
+            enemy(mut w, 2.0, 0.20, 0.72, 2.5)
+            enemy(mut w, 3.0, 0.85, 0.52, 4.2)
+            enemy(mut w, 1.0, 0.46, 0.14, 3.4)
+        }
+    } else if n == 3.0 {
+        if w.wave == 1.0 {
+            enemy(mut w, 3.0, 0.80, 0.49, 3.2)
+            enemy(mut w, 2.0, 0.60, 0.18, 4.6)
+            enemy(mut w, 2.0, 0.48, 0.82, 2.4)
+        } else {
+            enemy(mut w, 1.0, 0.40, 0.23, 2.2)
+            enemy(mut w, 3.0, 0.79, 0.67, 3.1)
+            enemy(mut w, 2.0, 0.22, 0.73, 2.1)
+            enemy(mut w, 3.0, 0.89, 0.18, 4.3)
+        }
+    } else if n == 4.0 {
+        if w.wave == 1.0 {
+            enemy(mut w, 4.0, 0.87, 0.25, 3.5)
+            enemy(mut w, 1.0, 0.62, 0.70, 4.8)
+            enemy(mut w, 1.0, 0.53, 0.28, 2.5)
+        } else {
+            enemy(mut w, 1.0, 0.18, 0.65, 3.1)
+            enemy(mut w, 2.0, 0.71, 0.24, 2.2)
+            enemy(mut w, 4.0, 0.87, 0.78, 4.3)
+            enemy(mut w, 6.0, 0.36, 0.68, 3.4)
+        }
+    } else if n == 5.0 {
+        if w.wave == 1.0 {
+            enemy(mut w, 4.0, 0.85, 0.71, 3.7)
+            enemy(mut w, 6.0, 0.71, 0.23, 2.3)
+            enemy(mut w, 2.0, 0.47, 0.60, 4.8)
+            enemy(mut w, 1.0, 0.3, 0.18, 6.0)
+        } else if w.wave == 2.0 {
+            enemy(mut w, 6.0, 0.60, 0.44, 3.4)
+            enemy(mut w, 2.0, 0.88, 0.68, 3.0)
+            enemy(mut w, 2.0, 0.32, 0.8, 4.0)
+            enemy(mut w, 1.0, 0.14, 0.34, 5.2)
+        } else {
+            enemy(mut w, 3.0, 0.85, 0.32, 2.5)
+            enemy(mut w, 4.0, 0.16, 0.74, 3.8)
+            enemy(mut w, 2.0, 0.33, 0.23, 4.2)
+        }
+    } else if n == 6.0 {
+        if w.wave == 1.0 {
+            enemy(mut w, 4.0, 0.74, 0.17, 3.8)
+            enemy(mut w, 3.0, 0.79, 0.72, 2.7)
+            enemy(mut w, 2.0, 0.39, 0.72, 2.1)
+            enemy(mut w, 1.0, 0.83, 0.44, 5.3)
+        } else if w.wave == 2.0 {
+            enemy(mut w, 6.0, 0.51, 0.55, 2.8)
+            enemy(mut w, 3.0, 0.86, 0.83, 3.4)
+            enemy(mut w, 1.0, 0.28, 0.30, 4.2)
+        } else {
+            enemy(mut w, 2.0, 0.18, 0.82, 2.5)
+            enemy(mut w, 4.0, 0.13, 0.25, 3.5)
+            enemy(mut w, 6.0, 0.75, 0.54, 4.4)
+            enemy(mut w, 1.0, 0.55, 0.85, 3.1)
+        }
+    } else {
+        for i in 0..3 {
+            enemy(mut w, 5.0, 0.66, 0.50, 3.5 + i.to_f64() * 1.45)
+            w.enemies[i].a = i.to_f64() * std.f64.TAU / 3.0 + 0.8
+            w.enemies[i].p = w.bridge.add(dir(w.enemies[i].a).mul(146.0))
+        }
+        enemy(mut w, 1.0, 0.40, 0.16, 3.0)
+        enemy(mut w, 2.0, 0.82, 0.85, 4.0)
+        enemy(mut w, 4.0, 0.90, 0.32, 6.3)
+    }
+}
+
+priv fn wave(mut w: World) {
+    w.wave = w.wave + 1.0
+    w.nextWave = 0.0
+    manifest(mut w)
+    w.goal = w.goal + w.left
+}
+
+priv fn wreck(mut w: World, i: u64, pos: V) {
+    let rotation = random(mut w) * std.f64.TAU
+    let rate = (random(mut w) - 0.5) * 2.0
+    let kind = (i % 3).to_f64() + 1.0
+    let mass = if kind == 1.0 { 1.0 } else if kind == 2.0 { 0.80 } else { 1.24 }
+    w.wrecks[i] = Body { p: pos, kind, hp: mass, r: 14.0 + mass * 5.0,
+        a: rotation, spin: rate, v: dir(rotation).mul(11.0 + 8.0 * mass), serial: w.time + i.to_f64() }
+}
+
+priv fn escort(mut w: World, kind: f64) {
+    if w.towCount >= 12.0 { return }
+    let i = w.towCount.to_u64()
+    let axis = w.tug.axis
+    let shift = axis.side().mul(if i % 2 == 0 { 23.0 } else { -23.0 })
+    let pos = w.tug.p.sub(axis.mul(57.0 + (i / 2).to_f64() * 32.0)).add(shift)
+    w.fleet[i] = Body { kind, p: pos, axis, r: 12.0, time: 1.0 + i.to_f64() * 0.4 }
+    w.towCount = w.towCount + 1.0
+}
+
+priv fn caravan(mut w: World) {
+    let p = w.profile
+    for i in 0..3 {
+        let n = i.to_f64()
+        if n < p.skiffs { escort(mut w, 1.0) }
+        if n < p.medics { escort(mut w, 2.0) }
+        if n < p.screens { escort(mut w, 3.0) }
+        if n < p.lances { escort(mut w, 4.0) }
+        if n < p.saved { escort(mut w, 5.0) }
+    }
+}
+
+priv fn depart(mut w: World, p: Profile) {
+    let bounds = w.size
+    let aid = w.assist
+    let n = if p.contract > 0.0 { 2.0 + (p.contract * 3.0 + 1.0).rem_euclid(5.0) } else { p.stage }
+    let seed = 1979.0 + n * 1387.0 + p.job * 97.0 + p.contract * 17.0 + p.clears * 251.0
+    w = World { profile: p, size: bounds, assist: aid, layout: n, seed, phase: 1.0 }
+    if p.contract > 0.0 {
+        w.modifier = (p.contract - 1.0).rem_euclid(4.0) + 1.0
+        w.pressure = (1.0 + p.contract * 0.038).min(1.65)
+    }
+    w.waves = if p.contract > 0.0 { 2.0 } else if n == 5.0 || n == 6.0 { 3.0 }
+        else if n >= 2.0 && n < 7.0 { 2.0 } else { 1.0 }
+    w.part = if n == 1.0 { 1.0 } else if n == 2.0 { 2.0 } else if n == 3.0 { 3.0 }
+        else if n == 4.0 { 4.0 } else if n == 5.0 { 1.0 } else { 3.0 }
+    if p.contract > 0.0 { w.part = (p.contract + 1.0).rem_euclid(4.0) + 1.0 }
+    if n == 7.0 { w.module = -1.0 }
+    w.maxHull = 5.0 + p.shell * 1.0 + if p.hull == 2.0 { 2.0 } else if p.hull == 1.0 { -1.0 } else { 0.0 }
+    w.magnet = 56.0 + p.magnet * 55.0
+    let face = if bounds.x >= bounds.y { v(1.0, 0.0) } else { v(0.0, -1.0) }
+    w.tug = Body { kind: 1.0, p: point(w, 0.24, 0.50), r: 17.0, hp: w.maxHull, axis: face }
+    w.aim = face
+    w.invuln = 1.5
+    field(mut w)
+    assignment(mut w)
+    wave(mut w)
+    caravan(mut w)
+    wreck(mut w, 0, point(w, 0.346, 0.48))
+    wreck(mut w, 1, point(w, 0.19, 0.205))
+    wreck(mut w, 2, point(w, 0.33, 0.795))
+    wreck(mut w, 3, point(w, 0.57, 0.64))
+    wreck(mut w, 4, point(w, 0.70, 0.18))
+    wreck(mut w, 5, point(w, 0.87, 0.57))
+    wreck(mut w, 6, point(w, 0.10, 0.63))
+}
+
+@export("nj_begin")
+pub fn begin(mut w: World, width: f64, height: f64, aid: f64) {
+    w = World { size: v(width.clamp(480.0, 1600.0), height.clamp(480.0, 1600.0)), assist: aid.clamp(0.0, 2.0) }
+    depart(mut w, Profile { runs: 1.0 })
+}

@@ -1,0 +1,37 @@
+namespace nightjar
+
+// Travelling pressure front. Keep a load on the winch to ground the energy.
+// An absorbed wave instantly charges the rotating mass for the return shot.
+priv fn surge(mut w: World, dt: f64) {
+    if w.pulse.kind == 0.0 { return }
+    let b = w.pulse
+    if b.mode == 0.0 {
+        b.time = b.time - dt
+        if b.time <= 0.0 {
+            b.mode = 1.0
+            b.r = 28.0
+            b.hp = 1.0
+            emit(mut w, 21.0, b.p, V {}, 0.0)
+        }
+    } else {
+        let radius = if w.layout == 7.0 { 850.0 } else { 490.0 }
+        b.r = b.r + dt * (if w.layout == 7.0 { 249.0 } else { 215.0 })
+        let d = b.p.dist(w.tug.p)
+        if b.hp == 1.0 && d <= b.r + w.tug.r && d >= b.r - 36.0 {
+            b.hp = 0.0
+            if w.held >= 0.0 {
+                w.wrecks[w.held.to_u64()].heat = 2.0
+                w.grounded = w.grounded + 1.0
+                disrupt(mut w, w.tug.p, b.p, 4.0)
+            } else { hurt(mut w, b.p) }
+        }
+        if b.r >= radius {
+            b.mode = 0.0
+            b.time = if w.layout == 7.0 { 3.25 } else { 5.0 }
+            if w.layout == 5.0 && w.modifier != 4.0 {
+                b.p = if b.p.dist(w.wells[0].p) < 12.0 { w.wells[1].p } else { w.wells[0].p }
+            }
+        }
+    }
+    w.pulse = b
+}

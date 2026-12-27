@@ -1,0 +1,74 @@
+namespace nightjar
+
+priv fn cost(p: Profile, code: i32) -> f64 {
+    if code == 10 { return 0.0 }
+    if code == 11 { return if p.swift == 1.0 { 0.0 } else { 6.0 } }
+    if code == 12 { return if p.heavy == 1.0 { 0.0 } else { 18.0 } }
+    if code == 13 { return if p.forged == 1.0 { 0.0 } else { 34.0 } }
+    let rank = if code == 20 { p.nova } else if code == 21 { p.wire }
+        else if code == 22 { p.bridle } else if code == 23 { p.refinery } else { 4.0 }
+    if rank >= 4.0 { -1.0 } else { 5.0 + rank * 7.0 }
+}
+
+@export("nj_cost")
+pub fn price(w: World, code: i32) -> f64 { cost(w.profile, code) }
+
+priv fn fabricate(mut p: Profile, code: i32) -> bool {
+    let due = cost(p, code)
+    if due < 0.0 || p.alloy < due { return false }
+    if code == 11 { p.swift = 1.0 }
+    if code == 12 { p.heavy = 1.0 }
+    if code == 13 { p.forged = 1.0 }
+    if code == 20 { p.nova = p.nova + 1.0 }
+    if code == 21 { p.wire = p.wire + 1.0 }
+    if code == 22 { p.bridle = p.bridle + 1.0 }
+    if code == 23 { p.refinery = p.refinery + 1.0 }
+    p.alloy = p.alloy - due
+    if due > 0.0 { p.workshop = p.workshop + 1.0 }
+    true
+}
+
+priv fn badge(job: f64) -> u64 {
+    let flag: u64 = 1
+    for i in 1..job.to_u64() { flag = flag * 2 }
+    flag
+}
+
+priv fn mastery(w: World) -> bool {
+    if w.profile.contract > 0.0 { return w.hits == 0.0 }
+    let j = w.profile.job
+    if j == 1.0 { w.throws <= 2.0 && w.hotHits > 0.0 }
+    else if j == 2.0 { w.bestChain >= 4.0 }
+    else if j == 3.0 { w.hits == 0.0 }
+    else if j == 4.0 { w.time < 35.0 }
+    else if j == 5.0 { w.grounded > 0.0 }
+    else if j == 6.0 { w.hits < 2.0 }
+    else if j == 7.0 { w.streakBest >= 4.0 }
+    else if j == 8.0 { w.time < 45.0 }
+    else if j == 9.0 { w.fuseHits >= 10.0 }
+    else if j == 10.0 { w.blocks >= 3.0 }
+    else if j == 11.0 { w.hotHits >= 5.0 }
+    else if j == 12.0 { w.time < 48.0 }
+    else if j == 13.0 { w.bestChain >= 4.0 && w.grounded > 0.0 }
+    else if j == 14.0 { w.hits < 2.0 }
+    else { w.hits == 0.0 }
+}
+
+// The secondaries use ordinary damage. Only a direct, overcharged kill
+// initiates this radial burst, so a secondary kill can't recurse.
+priv fn shock(mut w: World, pos: V) {
+    let radius = 76.0 + w.profile.nova * 27.0
+    emit(mut w, 25.0, pos, V {}, radius)
+    for i in 0..14 {
+        let b = w.enemies[i]
+        if b.kind > 0.0 && b.p.dist(pos) < radius + b.r {
+            hit(mut w, i, 1.0, b.p.sub(pos).unit().mul(464.0))
+        }
+    }
+    for i in 0..18 {
+        let b = w.fixtures[i]
+        if b.kind > 0.0 && b.kind <= 2.0 && b.p.dist(pos) < radius + b.r && b.heat <= 0.0 {
+            w.fixtures[i].heat = 0.10
+        }
+    }
+}

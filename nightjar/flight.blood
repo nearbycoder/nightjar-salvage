@@ -1,0 +1,227 @@
+namespace nightjar
+
+// Plummer-softened gravity. Flight, ordnance and the trajectory preview share
+// the same field. The central exclusion zone of each well is a repulsor.
+priv fn gravity(w: World, pos: V) -> V {
+    let total = V {}
+    for i in 0..3 {
+        let b = w.wells[i]
+        if b.kind == 0.0 { continue }
+        let delta = b.p.sub(pos)
+        let d2 = delta.dot(delta) + 3600.0
+        let force = if d2 < 5300.0 { -23600000.0 } else { 4680000.0 }
+        total = total.add(delta.mul(b.hp * force / (d2 * d2.sqrt())))
+    }
+    total
+}
+
+priv fn fly(mut w: World, input: V, brake: bool, dt: f64) {
+    let b = w.tug
+    let p = w.profile
+    let top = (if p.hull == 1.0 { 410.0 } else if p.hull == 2.0 { 278.0 } else { 334.0 }) + 28.0 * p.motor
+    let accel = top * (if p.hull == 1.0 { 2.85 } else { 2.22 })
+    let drive = input.limit(1.0)
+    if drive.mag() > 0.04 || brake { w.auto = 0.0
+        w.manual = w.manual + dt }
+    if w.auto > 0.0 {
+        let delta = w.course.sub(b.p)
+        let d = delta.mag()
+        let desired = delta.unit().mul((d * 5.8).min(top))
+        drive = desired.sub(b.v).mul(8.0 / accel).limit(1.0)
+        if d < 12.0 && b.v.mag() < 84.0 { w.auto = 0.0
+            b.v = b.v.mul(0.3) }
+    }
+    w.thrust = drive.mag()
+    let damp = if brake { 6.8 } else if w.assist == 2.0 { 1.35 } else { 0.64 }
+    b.v = b.v.mul(1.0 - damp * dt).add(drive.mul(accel * dt))
+    b.v = b.v.add(gravity(w, b.p).mul(dt)).limit(top + 30.0)
+    b.p = b.p.add(b.v.mul(dt))
+    edge(mut b, w.size, 28.0, 0.48)
+    let heading = if w.held < 0.0 && w.thrust > 0.35 { drive.unit() } else { w.aim }
+    let turn = b.axis.cross(heading)
+    let flip = if b.axis.dot(heading) < -0.92 { 0.85 } else { 0.0 }
+    let step = (turn + flip).clamp(-1.0, 1.0) * 14.0 * dt
+    b.axis = b.axis.add(b.axis.side().mul(step)).unit()
+    b.flash = (b.flash - dt).max(0.0)
+    w.tug = b
+}
+
+// Mode 0 cycles or chooses a target, 1 is an absolute pointer, 2 a stick.
+// The lock leads by estimated flight time, but doesn't remove the tangential
+// component. Pointing away from a target always permits a free release.
+priv fn sight(mut w: World, mode: i32, pointAt: V) {
+    let origin = if w.held >= 0.0 { w.wrecks[w.held.to_u64()].p } else { w.tug.p }
+    let aim = if mode == 1 { pointAt.sub(origin).unit() } else { pointAt.unit() }
+    let best: f64 = 1.0e9
+    let choice: f64 = -1.0
+    for i in 0..32 {
+        let b = if i < 14 { w.enemies[i] } else { w.fixtures[i - 14] }
+        if b.kind == 0.0 { continue }
+        let to = b.p.sub(origin)
+        let d = to.mag()
+        let value = if mode == 1 { b.p.dist(pointAt) }
+            else if mode == 2 { (1.0 - to.unit().dot(aim)) * 700.0 + d * 0.014 } else { d }
+        if mode == 1 && value > b.r + 21.0 + w.assist * 32.0 { continue }
+        if mode == 2 && value > 43.0 + w.assist * 50.0 { continue }
+        if mode == 0 && i >= 14 && b.kind == 1.0 && w.selected != i.to_f64() { continue }
+        if mode == 0 && i >= 14 && b.kind == 3.0 && w.left > 0.0 && w.selected != i.to_f64() { continue }
+        if mode == 0 && w.selected == i.to_f64() {
+            choice = i.to_f64()
+            break
+        }
+        if value < best { choice = i.to_f64()
+            best = value }
+    }
+    w.locked = choice
+    if choice >= 0.0 {
+        let b = if choice < 14.0 { w.enemies[choice.to_u64()] } else { w.fixtures[choice.to_u64() - 14] }
+        let lead = (b.p.dist(origin) / 766.0).min(0.83) * (0.80 + w.assist * 0.09)
+        w.target = b.p.add(b.v.mul(lead))
+        aim = w.target.sub(origin).unit()
+    } else {
+        if mode == 0 { aim = w.tug.axis }
+        w.target = if mode == 1 { pointAt } else { origin.add(aim.mul(280.0)) }
+    }
+    w.aim = aim
+    if w.held < 0.0 { w.launch = V {}
+        w.lean = 0.0
+        w.power = 0.0
+        w.hot = 0.0
+        return }
+    let load = w.wrecks[w.held.to_u64()]
+    let relative = load.v.sub(w.tug.v)
+    let speed = relative.mag()
+    let along = relative.dot(aim)
+    w.lean = along / speed.max(1.0)
+    let spool = (w.hooked * (1.55 + 0.26 * w.profile.clutch)).min(1.0)
+    let threshold = 0.79 - w.profile.clutch * 0.09 - w.assist * 0.055
+    let hot = load.heat >= 2.0 || (w.assist == 2.0 && w.hooked >= 1.45) || (w.profile.hull == 3.0 && w.hooked >= 1.1) || (spool >= 0.5 && speed > 162.0 && w.lean > threshold)
+    w.hot = if hot { 1.0 } else { 0.0 }
+    let boost = if w.profile.hull == 2.0 { 76.0 } else { 0.0 }
+    let impulse = 579.0 + 193.0 * spool + along * 0.46 + boost + w.profile.motor * 35.0
+    let scatter = if choice >= 0.0 { 0.14 - 0.061 * w.assist } else { 0.24 }
+    let launch = aim.mul(impulse).add(relative.mul(scatter)).add(w.tug.v.mul(0.22))
+    let gravityBias = if choice >= 0.0 { 0.1 + 0.18 * w.assist } else { 0.0 }
+    let mid = origin.add(w.target).mul(0.5)
+    let transit = w.target.dist(origin) / impulse.max(360.0)
+    w.launch = launch.sub(gravity(w, mid).mul(gravityBias * transit)).limit(1230.0)
+    w.power = spool
+}
+
+priv fn hook(mut w: World, mode: i32, pointAt: V) {
+    if w.held >= 0.0 || w.cooldown > 0.0 { return }
+    let best: f64 = 1.0e9
+    let choice: f64 = -1.0
+    for i in 0..7 {
+        let b = w.wrecks[i]
+        if b.kind == 0.0 || b.mode > 0.0 { continue }
+        let d = b.p.dist(w.tug.p)
+        let pick = mode == 1 && pointAt.dist(b.p) < 48.0 && d < 485.0
+        let value = if pick { pointAt.dist(b.p) - 1000.0 } else { d }
+        if value < best { choice = i.to_f64()
+            best = value }
+    }
+    if choice < 0.0 { return }
+    w.held = choice
+    let j = choice.to_u64()
+    let b = w.wrecks[j]
+    let offset = b.p.sub(w.tug.p)
+    w.cable = offset.mag().max(58.0)
+    w.hooked = 0.0
+    let inherited = offset.unit().cross(b.v.sub(w.tug.v))
+    w.winding = if inherited.abs() > 54.0 { inherited.signum() }
+        else if offset.cross(w.aim) < 0.0 { -1.0 } else { 1.0 }
+    w.wrecks[j].mode = 1.0
+    emit(mut w, 1.0, b.p, w.tug.p, b.kind)
+}
+
+// A powered reel controls the radius. Exchange equal and opposite radial and
+// tangential impulses in the tug/wreck mass ratio. Thrusting across the cable
+// alters the orbit. Momentum on release contributes speed, aim drift and recoil.
+priv fn tow(mut w: World, dt: f64) {
+    if w.held < 0.0 { return }
+    w.hooked = w.hooked + dt
+    let index = w.held.to_u64()
+    let b = w.wrecks[index]
+    let offset = b.p.sub(w.tug.p)
+    let radial = offset.unit()
+    let along = radial.side().mul(w.winding)
+    let radius = 107.0 + 11.0 * b.hp + w.profile.clutch * 6.0
+    let rate = 512.0 + w.profile.motor * 58.0
+    w.cable = w.cable + (radius - w.cable).clamp(-rate * dt, 200.0 * dt)
+    let relative = b.v.sub(w.tug.v)
+    let distance = offset.mag()
+    let delta = distance - w.cable
+    let target = (-delta * 21.0).clamp(-rate, 210.0)
+    let radialPull = (target - relative.dot(radial)) * (dt * 42.0).min(1.0)
+    let top = (353.0 + w.profile.motor * 34.0) / b.hp.sqrt()
+    let torque = ((top - relative.dot(along)) * 5.1).clamp(-700.0, 1380.0) * dt
+    let impulse = radial.mul(radialPull).add(along.mul(torque))
+    let ratio = b.hp * if w.profile.hull == 2.0 { 0.075 } else { 0.115 }
+    b.v = b.v.add(impulse.mul(1.0 / (1.0 + ratio)))
+    w.tug.v = w.tug.v.sub(impulse.mul(ratio / (1.0 + ratio)))
+    b.p = b.p.add(b.v.mul(dt))
+    b.a = b.a + dt * (b.spin + 3.1 * w.winding)
+    b.flash = (b.flash - dt).max(0.0)
+    edge(mut b, w.size, b.r, 0.63)
+    w.wrecks[index] = b
+}
+
+priv fn fling(mut w: World) {
+    if w.held < 0.0 { return }
+    let i = w.held.to_u64()
+    let b = w.wrecks[i]
+    b.mode = 2.0
+    b.v = w.launch
+    b.heat = 1.0 + w.hot
+    b.time = 2.15
+    b.spin = 8.5 * w.winding
+    b.flash = 0.0
+    let recoil = if w.profile.hull == 2.0 { 0.056 } else { 0.107 }
+    w.tug.v = w.tug.v.sub(b.v.mul(recoil * b.hp))
+    w.wrecks[i] = b
+    w.held = -1.0
+    w.cooldown = if w.profile.hull == 1.0 { 0.22 } else { 0.38 }
+    w.throws = w.throws + 1.0
+    emit(mut w, 2.0, b.p, b.v, b.heat)
+}
+
+@export("nj_action")
+pub fn action(mut w: World, code: i32, mode: i32, x: f64, y: f64) {
+    if w.phase != 1.0 && w.phase != 2.0 { return }
+    let aim = v(x, y)
+    if code == 1 {
+        sight(mut w, mode, aim)
+        hook(mut w, mode, aim)
+        sight(mut w, mode, aim)
+    } else if code == 2 {
+        sight(mut w, mode, aim)
+        fling(mut w)
+    } else if code == 3 {
+        route(mut w, aim, false)
+    } else if code == 4 {
+        let current = if w.locked < 0.0 { 31 } else { w.locked.to_u64() }
+        for i in 1..=32 {
+            let k = (current + i) % 32
+            let kind = if k < 14 { w.enemies[k].kind } else { w.fixtures[k - 14].kind }
+            if kind != 0.0 {
+                w.selected = k.to_f64()
+                break
+            }
+        }
+        sight(mut w, 0, V {})
+    } else if code == 5 {
+        route(mut w, aim, true)
+    } else if code == 6 {
+        if w.held >= 0.0 {
+            w.wrecks[w.held.to_u64()].mode = 0.0
+            w.held = -1.0
+        }
+        w.auto = 0.0
+    } else if code == 7 && w.phase == 2.0 {
+        w.clock = 0.0
+    } else if code == 8 { w.selected = -1.0 }
+}
+
+@export("nj_aid")
+pub fn aid(mut w: World, value: f64) { w.assist = value.clamp(0.0, 2.0) }

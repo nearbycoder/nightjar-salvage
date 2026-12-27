@@ -1,0 +1,256 @@
+namespace nightjar
+
+// Hold formation as a damped convoy. Salvage skiffs and lifeboat tenders
+// can leave their place in line and intercept a drifting pickup.
+priv fn accompany(mut w: World, dt: f64) {
+    for i in 0..w.towCount.to_u64() {
+        let b = w.fleet[i]
+        let leader = if i >= 2 { w.fleet[i - 2] } else { w.tug }
+        let delta = leader.p.sub(b.p)
+        let lateral = if i % 2 == 0 { 1.0 } else { -1.0 }
+        let aft = if i < 2 { 64.0 } else { 46.0 }
+        let side = if i < 2 { 39.0 } else { 7.0 }
+        let axis = if leader.v.mag() > 24.0 { leader.v.unit() } else { delta.unit() }
+        let course = leader.p.sub(axis.mul(aft)).add(axis.side().mul(lateral * side))
+        let collecting = false
+        b.time = (b.time - dt).max(0.0)
+        b.flash = (b.flash - dt).max(0.0)
+        b.heat = (b.heat - dt).max(0.0)
+        if b.kind == 1.0 || b.kind == 2.0 {
+            let best: f64 = 1.0e6
+            let chosen: u64 = 22
+            for j in 0..22 {
+                let item = w.drops[j]
+                if item.kind == 0.0 { continue }
+                if b.kind == 2.0 && item.kind != 3.0 { continue }
+                if item.kind == 3.0 && w.profile.job == 3.0 && w.seals > 0.0 { continue }
+                if b.kind == 1.0 && item.kind == 3.0 { continue }
+                let dist = item.p.dist(b.p) + if item.kind == 1.0 { 0.0 } else { 1450.0 }
+                if dist < best { chosen = j
+                    best = dist }
+            }
+            if chosen < 22 {
+                course = w.drops[chosen].p
+                collecting = true
+                if b.p.dist(course) < 31.0 {
+                    loot(mut w, chosen, true)
+                    b.flash = 0.28
+                }
+            }
+            if b.kind == 2.0 && b.time <= 0.0 && w.tug.hp < w.maxHull && b.p.dist(w.tug.p) < 240.0 {
+                b.time = 20.0
+                b.flash = 0.32
+                w.tug.hp = w.tug.hp + 1.0
+                emit(mut w, 20.0, b.p, w.tug.p, 1.0)
+            }
+        } else if b.kind == 3.0 && b.time <= 0.0 {
+            for j in 0..56 {
+                let shot = w.shots[j]
+                if shot.kind == 1.0 && shot.p.dist(w.tug.p) < 164.0 && shot.v.dot(w.tug.p.sub(shot.p)) > 0.0 {
+                    w.shots[j] = Body {}
+                    b.time = 4.8
+                    b.flash = 0.32
+                    disrupt(mut w, shot.p, b.p, 3.0)
+                    break
+                }
+            }
+        } else if b.kind == 4.0 && b.time <= 0.0 {
+            let dist: f64 = 720.0
+            let chosen: u64 = 14
+            for j in 0..14 {
+                let foe = w.enemies[j]
+                if foe.kind > 0.0 && foe.kind < 5.0 && foe.p.dist(b.p) < dist {
+                    chosen = j
+                    dist = foe.p.dist(b.p)
+                }
+            }
+            if chosen < 14 {
+                let foe = w.enemies[chosen]
+                b.time = 5.8
+                b.flash = 0.23
+                b.axis = foe.p.add(foe.v.mul(dist / 552.0)).sub(b.p).unit()
+                shoot(mut w, b.p, b.axis, 552.0, 2.0)
+            }
+        }
+        let to = course.sub(b.p)
+        let desired = if collecting { to.mul(5.2).limit(264.0) }
+            else { to.mul(3.8).add(leader.v.mul(0.68)).limit(440.0) }
+        b.v = b.v.add(desired.sub(b.v).mul(dt * 7.2))
+        b.p = b.p.add(b.v.mul(dt))
+        b.mode = if collecting { 1.0 } else { 0.0 }
+        if b.v.mag() > 11.0 && b.flash <= 0.0 { b.axis = b.v.unit() }
+        edge(mut b, w.size, 16.0, 0.32)
+        w.fleet[i] = b
+    }
+}
+
+priv fn allocate(mut p: Profile, part: f64, send: bool) {
+    if send {
+        if part == 1.0 && p.skiffs < 3.0 { p.skiffs = p.skiffs + 1.0 }
+        else if part == 2.0 && p.medics < 3.0 { p.medics = p.medics + 1.0 }
+        else if part == 3.0 && p.screens < 3.0 { p.screens = p.screens + 1.0 }
+        else if part == 4.0 && p.lances < 3.0 { p.lances = p.lances + 1.0 }
+        else { p.alloy = p.alloy + 6.0 }
+    } else {
+        if part == 1.0 && p.magnet < 3.0 { p.magnet = p.magnet + 1.0 }
+        else if part == 2.0 && p.shell < 3.0 { p.shell = p.shell + 1.0 }
+        else if part == 3.0 && p.clutch < 3.0 { p.clutch = p.clutch + 1.0 }
+        else if part == 4.0 && p.motor < 3.0 { p.motor = p.motor + 1.0 }
+        else { p.alloy = p.alloy + 6.0 }
+    }
+}
+
+priv fn dock(mut w: World) {
+    let p = w.profile
+    // Salvage is only credited once, at a safe berth. Printed frames, crews
+    // and attachments remain available across retries and subsequent voyages.
+    w.patch = if mastery(w) { 1.0 } else { 0.0 }
+    let flag = badge(p.job)
+    if p.contract == 0.0 && w.patch == 1.0 && (p.patches.to_u64() & flag) == 0 {
+        p.patches = p.patches + flag.to_f64()
+        w.salvage = w.salvage + 3.0
+    }
+    w.salvage = w.salvage + 2.0 + (p.skiffs + p.medics + p.screens + p.lances).min(3.0)
+    w.salvage = w.salvage + (w.kills * p.refinery / 6.0).to_u64().to_f64()
+    if w.barge.mode == 2.0 { w.pilots = w.pilots + 1.0 }
+    if p.contract == 0.0 { p.frontier = p.frontier.max((p.job + 1.0).min(15.0)) }
+    p.alloy = p.alloy + w.salvage
+    if p.orders != 0.0 && fabricate(mut p, p.orders.to_i32()) {
+        w.printed = p.orders
+        p.orders = 0.0
+    }
+    p.saved = p.saved + w.pilots
+    p.destroyed = p.destroyed + w.kills
+    p.routeScore = p.routeScore + w.score
+    p.routeTime = p.routeTime + w.time
+    p.routeSaved = p.routeSaved + w.pilots
+    p.chain = p.chain.max(w.combo)
+    p.best = p.best.max(p.routeScore)
+    p.record = p.record.max(p.contract)
+    if w.layout == 7.0 { p.clears = p.clears + 1.0 }
+    w.profile = p
+    w.held = -1.0
+    w.phase = if w.layout == 7.0 { 6.0 } else if w.module == 1.0 { 3.0 } else { 4.0 }
+    emit(mut w, 11.0, w.tug.p, V {}, w.phase)
+}
+
+priv fn objectives(mut w: World, dt: f64) {
+    if w.phase == 2.0 {
+        w.clock = w.clock - dt
+        if w.module == 1.0 && w.clock > 5.0 { w.clock = 4.0 }
+        if w.clock <= 0.0 { dock(mut w) }
+        return
+    }
+    if w.gate < w.gateCount {
+        let index = w.gate.to_u64()
+        let center = w.gates[index].p
+        let open = w.profile.contract > 0.0 || w.gate < w.wave || w.layout != 6.0
+        let through = if w.barge.kind > 0.0 { w.barge.p } else { w.tug.p }
+        let radius = w.gates[index].r + 9.0 + w.profile.bridle * 6.0
+        if open && (w.barge.kind == 0.0 || w.barge.mode == 1.0) && through.dist(center) < radius {
+            w.gateCharge = (w.gateCharge + dt / 0.16).min(1.0)
+        } else { w.gateCharge = (w.gateCharge - dt * 0.18).max(0.0) }
+        if w.gateCharge >= 1.0 {
+            w.gateCharge = 0.0
+            w.gates[index].mode = 1.0
+            w.gate = w.gate + 1.0
+            w.score = w.score + 500.0
+            w.invuln = w.invuln.max(1.25)
+            emit(mut w, 9.0, center, V {}, w.gate)
+        }
+    }
+    if w.layout == 7.0 {
+        if w.relays <= 0.0 && w.barge.mode == 2.0 {
+            if w.tug.p.dist(w.bridge) < 76.0 {
+                w.upload = w.upload + dt / 3.1
+                w.tug.v = w.tug.v.mul(1.0 - 3.0 * dt)
+            } else { w.upload = (w.upload - dt * 0.055).max(0.0) }
+            if w.upload >= 1.0 {
+                w.upload = 1.0
+                w.score = w.score + 7200.0
+                dock(mut w)
+            }
+        }
+        return
+    }
+    if w.left > 0.0 { return }
+    if w.wave < w.waves {
+        if w.layout == 6.0 && w.profile.contract == 0.0 && w.gate < w.wave { return }
+        if w.layout == 2.0 && w.pilots < w.needed { return }
+        if w.nextWave == 0.0 {
+            w.nextWave = 2.6
+            emit(mut w, 10.0, w.tug.p, V {}, w.wave + 1.0)
+        }
+        w.nextWave = w.nextWave - dt
+        if w.nextWave <= 0.0 { wave(mut w) }
+        return
+    }
+    if w.gate < w.gateCount || w.pilots < w.needed || w.seals > 0.0 || (w.barge.kind > 0.0 && w.barge.mode != 2.0) { return }
+    w.phase = 2.0
+    w.shots = [Body {}; 56]
+    w.clock = if w.module == 0.0 { 12.0 } else { 5.0 }
+    if w.assist == 2.0 && w.module == 0.0 { route(mut w, V {}, true) }
+    emit(mut w, 19.0, w.tug.p, V {}, w.clock)
+}
+
+// Decisions are checked in the simulation too. Replaying a click cannot
+// duplicate a payout or buy a frame without its full alloy cost.
+@export("nj_choose")
+pub fn choose(mut w: World, code: i32) -> i32 {
+    let p = w.profile
+    if w.phase == 3.0 && (code == 1 || code == 2) {
+        allocate(mut p, w.part, code == 2)
+        w.profile = p
+        w.phase = 4.0
+    } else if w.phase == 4.0 && code == 3 {
+        if p.contract > 0.0 { p.contract = p.contract + 1.0 } else {
+            p.job = (p.job + 1.0).min(15.0)
+            p.stage = sectorFor(p.job)
+        }
+        depart(mut w, p)
+    } else if w.phase == 5.0 && code == 4 {
+        p.runs = p.runs + 1.0
+        depart(mut w, p)
+    } else if (w.phase == 6.0 || (w.phase == 4.0 && p.clears > 0.0)) && code == 5 {
+        p.contract = 1.0
+        p.routeScore = 0.0
+        p.routeTime = 0.0
+        p.routeSaved = 0.0
+        p.runs = p.runs + 1.0
+        depart(mut w, p)
+    } else if code == 6 && (w.phase == 6.0 || (p.contract > 0.0 && (w.phase == 4.0 || w.phase == 5.0))) {
+        p.stage = 1.0
+        p.job = 1.0
+        p.contract = 0.0
+        p.routeScore = 0.0
+        p.routeTime = 0.0
+        p.routeSaved = 0.0
+        p.runs = p.runs + 1.0
+        depart(mut w, p)
+    } else if (w.phase == 4.0 || w.phase == 5.0 || w.phase == 6.0) && code >= 10 && code <= 33 {
+        if code >= 30 {
+            let order = code - 20
+            if order == 10 || p.orders == order.to_f64() { p.orders = 0.0 }
+            else if cost(p, order) > 0.0 { p.orders = order.to_f64() }
+            else { return 0 }
+        } else {
+            if !fabricate(mut p, code) { return 0 }
+            if code <= 13 { p.hull = (code - 10).to_f64() }
+            if p.orders == code.to_f64() { p.orders = 0.0 }
+        }
+        w.profile = p
+    } else if (w.phase == 4.0 || w.phase == 6.0) && code >= 101 && code <= 115 && p.clears > 0.0 {
+        p.job = (code - 100).to_f64()
+        p.stage = sectorFor(p.job)
+        p.contract = 0.0
+        p.routeTime = 0.0
+        p.routeScore = 0.0
+        p.routeSaved = 0.0
+        p.runs = p.runs + 1.0
+        depart(mut w, p)
+    } else if code == 9 && (w.phase == 1.0 || w.phase == 2.0) {
+        p.runs = p.runs + 1.0
+        depart(mut w, p)
+    } else { return 0 }
+    1
+}

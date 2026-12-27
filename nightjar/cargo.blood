@@ -1,0 +1,108 @@
+namespace nightjar
+
+// Drops are single-use. Kinds are an equipment core, alloy, a lifeboat and
+// an emergency patch. Lifeboats neither time out nor take projectile damage.
+priv fn drop(mut w: World, kind: f64, pos: V, speed: V, ttl: f64) {
+    for i in 0..22 {
+        if w.drops[i].kind == 0.0 {
+            w.drops[i] = Body { kind, p: pos, v: speed, r: if kind == 2.0 { 8.0 } else { 15.0 },
+                serial: w.time, spin: 1.2, time: ttl }
+            return
+        }
+    }
+}
+
+priv fn loot(mut w: World, i: u64, viaDrone: bool) {
+    let item = w.drops[i]
+    if item.kind == 1.0 {
+        w.module = 1.0
+        w.score = w.score + 600.0
+    } else if item.kind == 2.0 {
+        w.salvage = w.salvage + 1.0
+        w.score = w.score + 100.0
+    } else if item.kind == 3.0 {
+        w.pilots = w.pilots + 1.0
+        w.score = w.score + 1000.0
+        escort(mut w, 5.0)
+        if w.towCount > 0.0 { w.fleet[w.towCount.to_u64() - 1].p = item.p }
+    } else if item.kind == 4.0 {
+        w.tug.hp = (w.tug.hp + 1.0).min(w.maxHull)
+    } else { return }
+    if viaDrone { w.autoLoot = w.autoLoot + 1.0 }
+    if w.auto == 2.0 && w.course.dist(item.p) < 62.0 { w.auto = 0.0 }
+    emit(mut w, 7.0, item.p, item.v, item.kind)
+    w.drops[i] = Body {}
+}
+
+priv fn moveDrops(mut w: World, dt: f64) {
+    for i in 0..22 {
+        let b = w.drops[i]
+        if b.kind == 0.0 { continue }
+        if b.kind == 3.0 && w.profile.job == 3.0 && w.seals > 0.0 { continue }
+        b.time = b.time - dt
+        b.a = b.a + b.spin * dt
+        let offset = w.tug.p.sub(b.p)
+        let d = offset.mag()
+        if d < b.r + w.tug.r + 12.0 { loot(mut w, i, false)
+            continue }
+        if b.time < 0.0 && b.kind != 3.0 {
+            if b.kind == 1.0 { w.module = -1.0 }
+            emit(mut w, 14.0, b.p, b.v, b.kind)
+            w.drops[i] = Body {}
+            continue
+        }
+        if w.auto == 2.0 && w.course.dist(b.p) < 26.0 { w.course = b.p }
+        if d < w.magnet + b.r || (b.kind == 2.0 && d < 98.0) {
+            b.v = b.v.add(offset.unit().mul(dt * 1440.0)).limit(370.0)
+        } else {
+            b.v = b.v.mul(1.0 - 0.14 * dt)
+        }
+        b.p = b.p.add(b.v.mul(dt))
+        edge(mut b, w.size, 27.0, 0.7)
+        w.drops[i] = b
+    }
+}
+
+// Prioritize a core before a pilot, then a gate or the exposed bridge. The
+// pilot can also put a course on any on-screen point using a pointer.
+priv fn route(mut w: World, pos: V, nearest: bool) {
+    let best: f64 = if nearest { 1.0e8 } else { 56.0 }
+    let dest = pos
+    let mode: f64 = 1.0
+    for i in 0..22 {
+        let b = w.drops[i]
+        if b.kind == 0.0 { continue }
+        if b.kind == 3.0 && w.profile.job == 3.0 && w.seals > 0.0 { continue }
+        let priority = if b.kind == 1.0 { 0.0 } else if b.kind == 3.0 { 1600.0 }
+            else if b.kind == 4.0 { 5200.0 } else { 6800.0 }
+        let value = if nearest { priority + b.p.dist(w.tug.p) } else { pos.dist(b.p) }
+        if value < best {
+            best = value
+            dest = b.p
+            mode = 2.0
+        }
+    }
+    if nearest && best >= 5100.0 {
+        if w.barge.kind > 0.0 && w.barge.mode == 0.0 {
+            dest = w.barge.p
+            mode = 3.0
+        } else if w.gate < w.gateCount {
+            dest = w.gates[w.gate.to_u64()].p
+            if w.barge.mode == 1.0 { dest = dest.add(dest.sub(w.barge.p).unit().mul(40.0)) }
+            mode = 3.0
+        } else if w.layout == 7.0 && w.relays == 0.0 {
+            dest = w.bridge
+            mode = 3.0
+        } else if mode == 1.0 { return }
+    }
+    if !nearest && w.barge.mode == 1.0 && w.gate < w.gateCount {
+        let center = w.gates[w.gate.to_u64()].p
+        if center.dist(pos) < 72.0 {
+            dest = center.add(center.sub(w.barge.p).unit().mul(40.0))
+            mode = 3.0
+        }
+    }
+    w.auto = mode
+    w.course = v(dest.x.clamp(26.0, w.size.x - 26.0), dest.y.clamp(26.0, w.size.y - 26.0))
+    emit(mut w, 12.0, w.course, V {}, mode)
+}
