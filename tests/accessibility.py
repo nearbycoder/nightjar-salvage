@@ -7,6 +7,8 @@ from pathlib import Path
 import os
 import sys
 
+from playwright.sync_api import expect
+
 from browser import Cockpit, chrome, ROOT, sync_playwright
 from controls import Fingers
 
@@ -38,7 +40,12 @@ def cockpit(browser):
         c.press('back')
     c.press('start')
     c.expect('flight')
-    assert p.get_by_role('group',name='Thrust joystick').is_visible()
+    wheel=p.get_by_role('group',name='Thrust joystick')
+    expect(wheel).to_be_visible()
+    expect(wheel).to_have_accessible_description(
+        'Drag to thrust. You can also tap open space, use WASD or the arrow keys, '
+        'or move the left gamepad stick.'
+    )
     count+=scan(p,'Touch launch')
     fingers.point(1,'wheel',14,-19)
     fingers.point(2,'winch')

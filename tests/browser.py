@@ -103,7 +103,7 @@ class Cockpit:
         assert not self.errors, self.errors
 
 
-def campaign(browser):
+def campaign(browser,after=None):
     paced = os.environ.get('NIGHTJAR_PACED') == '1'
     c = Cockpit(browser)
     # Leave time to read both choices and each mission on a paced run.
@@ -271,6 +271,7 @@ def campaign(browser):
           len(spoken), 'distinct calls observed.', flush=True)
     assert finished and saved
     assert {'game.wasm', 'score.mp3', 'kit.mp3', 'radio.mp3', 'wake.mp3', 'harbor.mp3'} <= c.resources
+    if after:after(c)
     c.close()
 
 
