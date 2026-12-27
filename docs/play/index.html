@@ -53,7 +53,10 @@
         </div>
       </div>
       <div id="touchControls">
-        <div id="wheel" aria-label="Thrust joystick"><i id="thumb"></i></div>
+        <div id="wheel" role="group" aria-label="Thrust joystick" aria-describedby="stickHelp">
+          <i id="thumb" aria-hidden="true"></i>
+        </div>
+        <span id="stickHelp" class="sr-only">Drag to thrust. You can also tap open space, use WASD or the arrow keys, or move the left gamepad stick.</span>
         <button id="winch"><span id="winchIcon"></span><span id="winchWord">Winch</span></button>
       </div>
     </div>

@@ -377,7 +377,7 @@ body.touch .hud-btn{min-height:44px}
 @media(prefers-reduced-motion:no-preference){
   body:not(.reduced) .home-copy{animation:lift .44s cubic-bezier(.2,.8,.2,1)}
   body:not(.reduced) .console{animation:lift .2s ease-out}
-  @keyframes lift{from{opacity:.5;transform:translateY(8px)}to{opacity:1;transform:none}}
+  @keyframes lift{from{transform:translateY(8px)}to{transform:none}}
 }
 
 .career .stats{border-bottom:1px solid var(--wire);padding-block:14px;margin-block:0}

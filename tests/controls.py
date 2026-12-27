@@ -167,6 +167,7 @@ def touchscreen(browser):
     c.press('back')
     c.press('start')
     c.expect('flight')
+    assert c.page.get_by_role('group', name='Thrust joystick').is_visible()
     touch.point(1,'wheel')
     touch.point(1,'wheel',-26,-22)
     touch.point(2,'winch')
