@@ -17,6 +17,8 @@ TYPES={
     '.vtt':{'text/vtt'},
     '.webp':{'image/webp'},
     '.svg':{'image/svg+xml'},
+    '.png':{'image/png'},
+    '.webmanifest':{'application/manifest+json'},
     '.woff2':{'font/woff2','application/font-woff2'},
 }
 
