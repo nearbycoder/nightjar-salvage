@@ -64,7 +64,7 @@ Progress lives in local storage on the current browser and origin. The game writ
 
 ## Rebuild the simulation
 
-Install [Blood](https://blood-lang.org/) **0.0.24** with the WebAssembly target. Use Python 3.12 and Node.js 22 for the layout check and integration tests. From the repository root, run
+Install [Blood](https://blood-lang.org/) **0.0.28** with the WebAssembly target. Use Python 3.12 and Node.js 22 for the layout check and integration tests. From the repository root, run
 
 ```sh
 cd nightjar

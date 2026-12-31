@@ -2,7 +2,7 @@
 
 ## Flight computer
 
-The game separates simulation from presentation. [Blood 0.0.24](https://blood-lang.org/) builds [nightjar](nightjar/package.blood) into the shipped [WebAssembly module](docs/play/game.wasm). The module has no imports. It owns the world, encounter and economy rules. JavaScript supplies normalized controls and a 120 Hz tick. A presentation frame can execute several ticks. Pauses, impact stops and assist settings affect how time advances.
+The game separates simulation from presentation. [Blood 0.0.28](https://blood-lang.org/) builds [nightjar](nightjar/package.blood) into the shipped [WebAssembly module](docs/play/game.wasm). The module has no imports. It owns the world, encounter and economy rules. JavaScript supplies normalized controls and a 120 Hz tick. A presentation frame can execute several ticks. Pauses, impact stops and assist settings affect how time advances.
 
 The [simulation](nightjar/sim.blood) moves the tug, applies the winch, moves loose wreckage, resolves hazards, runs the caravan, gathers cargo and advances the job. [Flight](nightjar/flight.blood) applies opposing impulses to the tug and the load. Wreck mass affects wind-up, and the velocity along the proposed shot affects its power. Releasing transfers recoil back to the tug. A ferry has a second, tension-only bridle. Course steering can follow the rim of a strong gravity well for a short arc. A pilot applying manual thrust always takes over.
 

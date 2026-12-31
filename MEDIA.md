@@ -44,6 +44,6 @@ All fonts are self-hosted under the SIL Open Font License 1.1. Each directory en
 
 ## Flight computer
 
-[Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24) compiled the simulation to WebAssembly. The release includes the [Blood MIT license](docs/legal/blood/LICENSE), copyright 2026 Anomaly, and the distribution’s [third-party notices](docs/legal/blood/THIRD-PARTY-NOTICES.md) and [Unicode license](docs/legal/blood/UNICODE-LICENSE.txt). The notices include the sources of the Wasm math routines and cover the full upstream distribution. Only the compiled game module is shipped.
+[Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) compiled the simulation to WebAssembly. The release includes the [Blood MIT license](docs/legal/blood/LICENSE), copyright 2026 Anomaly, and the distribution’s [third-party notices](docs/legal/blood/THIRD-PARTY-NOTICES.md) and [Unicode license](docs/legal/blood/UNICODE-LICENSE.txt). The notices include the sources of the Wasm math routines and cover the full upstream distribution. Only the compiled game module is shipped.
 
 The compilers, media encoders, test libraries and generation services used during production are external tools.

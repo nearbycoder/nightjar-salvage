@@ -19,13 +19,19 @@ A fifth keyboard run followed the first contract into the shipyard, printed Dayb
 
 ## Reproduce the checks
 
-The [build instructions](README.md#rebuild-the-simulation) use Blood 0.0.24, Python 3.12 and Node.js 22. For the extended Wasm suite, run
+The [build instructions](README.md#rebuild-the-simulation) use Blood 0.0.28, Python 3.12 and Node.js 22. For the extended Wasm suite, run
 
 ```sh
 node tests/flight.mjs --matrix --endurance
 ```
 
-A clean source export with a fresh Blood database passed all 16 native tests in both development and release modes with verdict caching disabled. The compiled 149,284-byte module matched the checked-in binary byte for byte. To repeat the native release tests, run `blood test --release` inside `nightjar/`. Set `BLOOD_NO_VERDICT_CACHE=1` to require execution.
+The current Blood 0.0.28 build produced a 165,805-byte module. A second build matched it byte for byte. Both native test modes and the extended Wasm suite passed.
+
+```text
+aa321d6b6991aee7c455d98880d228f08c846dcfca063eb9f1f04b690f8a54e0  docs/play/game.wasm
+```
+
+For the original release, a clean source export with a fresh Blood database passed all 16 native tests in both development and release modes with verdict caching disabled. The compiled 149,284-byte module matched the checked-in binary byte for byte. To repeat the native release tests, run `blood test --release` inside `nightjar/`. Set `BLOOD_NO_VERDICT_CACHE=1` to require execution.
 
 The combined Node suite passed 42 fresh-start scenarios. Four exercise different assistance and fitting choices. Another 36 combine 12 field shapes with all three assistance settings. Two extended runs cover 60 standard and 60 Redline contracts, the full cycle of five fields, six obstacle patterns and four patrol modifiers. Both reached 12 workboats, all fitting ranks, all 19 shipyard purchases and a return to story job three. The tests also check finite state, checkpoint round-trips, corruption rejection, duplicate purchase prevention and the separate four-part practice winch.
 
@@ -85,7 +91,7 @@ Run the read-only check from the release checkout after a host has deployed it. 
 NIGHTJAR_URL=https://nearbycoder.github.io/nightjar-salvage/ python tests/release.py
 ```
 
-The test fetches the full release, including the movie. These SHA-256 checksums identify the game and editorial assets for this build.
+The test fetches the full release, including the movie. These SHA-256 checksums identify the game and editorial assets at `8fed8d2`.
 
 ```text
 17b19ad22ac0f49fa34f1daddae3ba08eb4484df4cac812a4e7bf76ef1311d13  docs/play/game.wasm
